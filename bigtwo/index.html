@@ -5,11 +5,11 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <link rel="stylesheet" href="../common/common.css?v=8"><script src="../common/common.js?v=8"></script>
 <style>
-.card { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:44px; height:62px; background:#fff; color:#111; border-radius:7px; font-weight:800; font-size:17px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
-.card.red { color:#dc2626; }
+.pc { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:44px; height:62px; background:#fff; color:#111; border-radius:7px; font-weight:800; font-size:17px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
+.pc.red { color:#dc2626; }
 .hand { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:8px; }
-.hand .card { cursor:pointer; transition:transform .1s; }
-.hand .card.sel { transform:translateY(-12px); box-shadow:0 0 0 3px var(--accent); }
+.hand .pc { cursor:pointer; transition:transform .1s; }
+.hand .pc.sel { transform:translateY(-12px); box-shadow:0 0 0 3px var(--accent); }
 .table { min-height:90px; background:#14532d; border-radius:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:10px; gap:6px; }
 .table .cards { display:flex; gap:4px; } .table .who { color:#bbf7d0; font-size:14px; }
 .acts { display:flex; gap:8px; margin-top:10px; } .acts button { margin:0; }
@@ -18,7 +18,7 @@
 // 牌 0~51：點數 = c>>2（0=3 … 11=A, 12=2），花色 = c&3（♣♦♥♠）
 const RK=['3','4','5','6','7','8','9','10','J','Q','K','A','2'], ST=['♣','♦','♥','♠'];
 const rk=c=>c>>2, st=c=>c&3;
-const cardHtml=c=>`<div class="card ${st(c)===1||st(c)===2?'red':''}" data-c="${c}"><span>${RK[rk(c)]}</span><span>${ST[st(c)]}</span></div>`;
+const cardHtml=c=>`<div class="pc ${st(c)===1||st(c)===2?'red':''}" data-c="${c}"><span>${RK[rk(c)]}</span><span>${ST[st(c)]}</span></div>`;
 const KIND=['','順子','同花','葫蘆','鐵支','同花順'];
 // 分析牌型：回傳 {n, cat, key, name} 或 null
 function analyze(cards){
@@ -89,11 +89,11 @@ startApp({ id:'bigtwo', title:'大老二', icon:'🃏', minPlayers:2, maxPlayers
     if(sel.length && myTurn){ if(!info) err='這不是合法牌型'; else if(!beats(info,t?.info)) err=t?`要出 ${t.info.n} 張而且比 ${t.info.name} 大`:''; else if(s.must!=null&&!sel.includes(s.must)) err='第一手要包含 '+RK[rk(s.must)]+ST[st(s.must)]; }
     const canPlay=myTurn && info && !err;
     area.innerHTML=`<div class="table">${t?`<div class="cards">${t.cards.map(cardHtml).join('')}</div><div class="who">${esc(nameOf(t.by))}・${t.info.name}</div>`:`<div class="who">${s.phase==='playing'?(myTurn?'你可以出任何牌型':'等待出牌…'):''}</div>`}</div>
-      ${s.phase==='playing'?`<div class="hand">${hand.map(c=>cardHtml(c).replace('class="card','class="card'+(sel.includes(c)?' sel':''))).join('')}</div>
+      ${s.phase==='playing'?`<div class="hand">${hand.map(c=>cardHtml(c).replace('class="pc','class="pc'+(sel.includes(c)?' sel':''))).join('')}</div>
       <div class="err">${myTurn?(err || (info?'✔ '+info.name:'')):''}</div>
       <div class="acts"><button class="secondary" id="clr" ${sel.length?'':'disabled'}>重選</button><button class="secondary" id="pass" ${myTurn&&t?'':'disabled'}>過</button><button id="play" ${canPlay?'':'disabled'}>出牌</button></div>`:''}
       ${s.hands?`<div style="margin-top:10px">${s.players.filter(p=>s.hands[p.id].length).map(p=>`<div class="muted">${esc(p.name)}</div><div class="hand" style="justify-content:flex-start">${s.hands[p.id].map(cardHtml).join('')}</div>`).join('')}</div>`:''}`;
-    area.querySelectorAll('.hand .card').forEach(e=>e.onclick=()=>{ if(s.phase!=='playing') return; const c=+e.dataset.c; area._sel=sel.includes(c)?sel.filter(x=>x!==c):[...sel,c]; draw(); });
+    area.querySelectorAll('.hand .pc').forEach(e=>e.onclick=()=>{ if(s.phase!=='playing') return; const c=+e.dataset.c; area._sel=sel.includes(c)?sel.filter(x=>x!==c):[...sel,c]; draw(); });
     if(s.phase==='playing'){
       area.querySelector('#clr').onclick=()=>{ area._sel=[]; draw(); };
       area.querySelector('#pass').onclick=()=>{ area._sel=[]; send({t:'pass'}); };
