@@ -127,6 +127,7 @@ function startApp(G){
     for(const k of Object.keys(state)) if(!['players'].includes(k)) delete state[k];
     Object.assign(state, { phase:'playing', winners:[], draw:false, note:'', turn:Math.floor(Math.random()*state.players.length) });
     Object.assign(state, G.init(state.players, settings, state));
+    if(G.start) G.start(state, ctx);   // 有計時的遊戲在這裡開始計時
     broadcast();
   }
   function broadcast(){

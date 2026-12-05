@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=14"><script src="../common/common.js?v=14"></script>
+<style>
+.pc { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:46px; height:66px; background:#fff; color:#111; border-radius:8px; font-weight:800; font-size:18px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; cursor:pointer; transition:transform .1s; }
+.pc.red { color:#dc2626; } .pc.sel { transform:translateY(-10px); box-shadow:0 0 0 3px var(--accent); } .pc.can { box-shadow:0 0 0 3px #facc15; } .pc.dim { opacity:.4; cursor:default; }
+.tbl { background:#14532d; border-radius:12px; padding:10px; display:flex; flex-wrap:wrap; gap:5px; justify-content:center; min-height:86px; }
+.hand { display:flex; flex-wrap:wrap; gap:5px; justify-content:center; margin-top:10px; }
+.info { text-align:center; color:var(--muted); min-height:22px; margin:8px 0; font-size:14px; }
+.lbl { color:var(--muted); font-size:13px; margin:8px 0 4px; text-align:center; }
+</style></head><body><script>
+const RN=['A','2','3','4','5','6','7','8','9','10','J','Q','K'], SU=['♠','♥','♦','♣'];
+const rk=c=>c%13, su=c=>Math.floor(c/13), red=c=>su(c)===1||su(c)===2;
+const pts=c=> !red(c) ? 0 : rk(c)===0 ? 20 : rk(c)>=9 ? 10 : rk(c)+1;
+const match=(a,b)=>{ const x=rk(a)+1, y=rk(b)+1; return x<=9&&y<=9 ? x+y===10 : x>=10 && x===y; };
+const cardHtml=(c,cls='')=>`<div class="pc ${red(c)?'red':''} ${cls}" data-c="${c}"><span>${RN[rk(c)]}</span><span>${SU[su(c)]}</span></div>`;
+const NAMEC=c=>SU[su(c)]+RN[rk(c)];
+startApp({ id:'redpoint', title:'撿紅點', icon:'🀄', minPlayers:2, maxPlayers:4, maxBots:3, defBots:1,
+  rule:'桌上翻開 4 張牌，每人發一手牌。輪到你時出一張手牌：<b>跟桌上的牌加起來剛好 10</b>（A=1，例如 3+7、A+9、5+5）就可以把兩張一起吃走；10、J、Q、K 要<b>同點數</b>才能配（10 配 10、J 配 J…）。沒得吃就把牌放到桌上。出完後再從牌堆翻一張，能配就自動吃。<b>只有紅色牌（♥♦）有分數</b>：紅 A 20 分、紅 2~9 照點數、紅 10JQK 各 10 分。手牌出完後分數最高的人贏！',
+  init(players){ const d=[...Array(52).keys()]; for(let i=51;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+    const per={2:10,3:7,4:6}[players.length], _priv={}, counts={}, score={}, got={};
+    players.forEach(p=>{ _priv[p.id]={hand:d.splice(0,per)}; counts[p.id]=per; score[p.id]=0; got[p.id]=0; });
+    const table=d.splice(0,4); return { _priv, _deck:d, deckLeft:d.length, table, counts, score, got, log:[], moves:0 }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid) return; const hand=s._priv[pid].hand, c=a.c; if(!hand.includes(c)) return;
+    const opts=s.table.filter(t=>match(c,t)); let take=null;
+    if(opts.length){ take = opts.includes(a.take) ? a.take : opts.sort((x,y)=>pts(y)-pts(x))[0]; }
+    hand.splice(hand.indexOf(c),1); s.counts[pid]=hand.length;
+    const nm=s.players[s.turn].name, msgs=[];
+    const capture=(x,y)=>{ s.table.splice(s.table.indexOf(y),1); const p=pts(x)+pts(y); s.score[pid]+=p; s.got[pid]+=2; return p; };
+    if(take!=null){ const p=capture(c,take); msgs.push(`${nm} 用 ${NAMEC(c)} 吃 ${NAMEC(take)}${p?'（+'+p+'）':''}`); } else { s.table.push(c); msgs.push(`${nm} 放下 ${NAMEC(c)}`); }
+    if(s._deck.length){ const f=s._deck.pop(), fo=s.table.filter(t=>match(f,t)).sort((x,y)=>pts(y)-pts(x));
+      if(fo.length){ const p=capture(f,fo[0]); msgs.push(`翻到 ${NAMEC(f)} 吃 ${NAMEC(fo[0])}${p?'（+'+p+'）':''}`); } else { s.table.push(f); msgs.push(`翻到 ${NAMEC(f)}`); }
+      s.flip=f; s.deckLeft=s._deck.length; }
+    s.log=msgs; s.moves++;
+    if(s.players.every(p=>!s._priv[p.id].hand.length)){ const m=Math.max(...Object.values(s.score)); s.phase='ended'; s.winners=Object.keys(s.score).filter(k=>s.score[k]===m); if(s.winners.length===s.players.length) s.draw=true; return; }
+    s.turn=(s.turn+1)%s.players.length;
+  },
+  ai(s, me, lv){
+    const hand=s._priv[me].hand, rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(lv===0){ const c=rnd(hand); return {c}; }
+    const seen=new Set([...hand, ...s.table]);
+    const opts=[]; for(const c of hand){ const m=s.table.filter(t=>match(c,t));
+      if(m.length) for(const t of m) opts.push({c, take:t, v:pts(c)+pts(t)+1});
+      else { let v=-pts(c)*(lv===2?0.6:0.2); if(lv===2){ // 放下後對手可能吃走：計算還沒出現的配對牌
+          const comp=[...Array(52).keys()].filter(x=>!seen.has(x)&&match(c,x)).length; v-= comp*0.4*(1+pts(c)/10); }
+        opts.push({c, take:null, v}); } }
+    opts.forEach(o=>o.v+=Math.random()*(lv===1?1.5:0.3));
+    const b=opts.sort((x,y)=>y.v-x.v)[0]; return {c:b.c, take:b.take};
+  },
+  tag:(s,p)=> s.score ? `${s.score[p.id]} 分・手牌 ${s.counts[p.id]}` : '',
+  endNote:(s)=>`<div class="muted">${s.players.map(p=>esc(p.name)+' '+s.score[p.id]+' 分').join('　')}</div>`,
+  render({state:s, mine, myId, myTurn, send, area}){
+    const hand=(mine?.hand||[]).slice().sort((a,b)=>rk(a)-rk(b)||su(a)-su(b));
+    if(area._sel!=null && (!myTurn || !hand.includes(area._sel))) area._sel=null;
+    const sel=area._sel, can=sel!=null ? new Set(s.table.filter(t=>match(sel,t))) : new Set();
+    const draw=()=>this.render(arguments[0]);
+    area.innerHTML=`<div class="lbl">桌上的牌（牌堆剩 ${s.deckLeft} 張）</div><div class="tbl">${s.table.map(c=>cardHtml(c, can.has(c)?'can':'')).join('')}</div>
+      <div class="info">${s.log.map(esc).join('　')}</div>
+      ${s.phase==='playing'?`<div class="lbl">我的手牌${sel!=null?(can.size?'：點黃框的牌吃掉它':'：沒得吃，再點一次放到桌上'):''}</div><div class="hand">${hand.map(c=>cardHtml(c, (c===sel?'sel':'')+(myTurn?'':' dim'))).join('')}</div>`:''}`;
+    area.querySelectorAll('.hand .pc').forEach(e=>e.onclick=()=>{ if(!myTurn) return; const c=+e.dataset.c;
+      if(area._sel===c && !can.size){ area._sel=null; send({c}); return; } area._sel=c; draw(); });
+    area.querySelectorAll('.tbl .pc.can').forEach(e=>e.onclick=()=>{ const t=+e.dataset.c, c=area._sel; area._sel=null; send({c, take:t}); });
+    if(s.phase==='playing') return myTurn ? '👉 選一張手牌' : null;
+  }
+});
+</script></body></html>

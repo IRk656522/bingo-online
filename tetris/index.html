@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=14"><script src="../common/common.js?v=14"></script>
+<style>
+.tw { display:flex; gap:10px; justify-content:center; align-items:flex-start; }
+.tw canvas.main { width:min(58vw,250px); aspect-ratio:1/2; background:#0b1220; border:2px solid #334155; border-radius:6px; display:block; touch-action:none; }
+.side { display:flex; flex-direction:column; gap:8px; align-items:center; font-size:13px; color:var(--muted); min-width:80px; }
+.side canvas { width:64px; height:64px; background:#0b1220; border-radius:6px; }
+.side b { color:var(--text); font-size:18px; } .warn { color:#f87171; font-weight:800; }
+.ctl { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:10px; } .ctl button { margin:0; padding:14px 0; font-size:20px; touch-action:manipulation; }
+.others { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:12px; } .others div { text-align:center; font-size:12px; } .others canvas { width:60px; height:120px; background:#0b1220; border-radius:4px; display:block; margin:0 auto 3px; } .others .dead { opacity:.35; }
+</style></head><body><script>
+const W=10, H=22, COLORS=['','#22d3ee','#facc15','#a855f7','#22c55e','#ef4444','#3b82f6','#f97316','#64748b'];
+const SH={I:[[0,1],[1,1],[2,1],[3,1]],O:[[0,0],[1,0],[0,1],[1,1]],T:[[1,0],[0,1],[1,1],[2,1]],S:[[1,0],[2,0],[0,1],[1,1]],Z:[[0,0],[1,0],[1,1],[2,1]],J:[[0,0],[0,1],[1,1],[2,1]],L:[[2,0],[0,1],[1,1],[2,1]]};
+const SZ={I:4,O:2,T:3,S:3,Z:3,J:3,L:3}, CI={I:1,O:2,T:3,S:4,Z:5,J:6,L:7}, ATK=[0,0,1,2,4];
+const cells=(t,r)=>{ let c=SH[t]; for(let k=0;k<(r&3);k++) c=c.map(([x,y])=>[SZ[t]-1-y,x]); return c; };
+const fits=(b,t,r,x,y)=>cells(t,r).every(([cx,cy])=>{ const X=x+cx, Y=y+cy; return X>=0&&X<W&&Y<H&&(Y<0||!b[Y*W+X]); });
+// 引擎：本機玩家和電腦共用
+const Eng={
+  make(){ const E={b:Array(W*H).fill(0), bag:[], lines:0, applied:0, dead:false, cur:null, next:null}; E.next=Eng.draw(E); Eng.spawn(E); return E; },
+  draw(E){ if(!E.bag.length) E.bag=Object.keys(SH).sort(()=>Math.random()-.5); return E.bag.pop(); },
+  spawn(E){ E.cur={t:E.next, r:0, x:3, y:0}; E.next=Eng.draw(E); if(!fits(E.b,E.cur.t,0,3,0)) E.dead=true; },
+  lock(E){ const {t,r,x,y}=E.cur; cells(t,r).forEach(([cx,cy])=>{ if(y+cy>=0) E.b[(y+cy)*W+x+cx]=CI[t]; });
+    let n=0; for(let row=H-1;row>=0;row--){ if(E.b.slice(row*W,row*W+W).every(v=>v)){ E.b.splice(row*W,W); E.b.unshift(...Array(W).fill(0)); n++; row++; } }
+    E.lines+=n; return n; },
+  garbage(E,n){ if(n<=0) return; const hole=Math.floor(Math.random()*W); for(let k=0;k<n;k++){ E.b.splice(0,W); E.b.push(...Array.from({length:W},(_,i)=>i===hole?0:8)); } },
+  drop(E){ while(fits(E.b,E.cur.t,E.cur.r,E.cur.x,E.cur.y+1)) E.cur.y++; },
+  visible(E){ return E.b.slice(2*W).join(''); } };
+// 電腦找落點：試所有旋轉和位置，評分選最好的
+function bestPlace(E, lv){ const out=[];
+  for(let r=0;r<4;r++) for(let x=-2;x<W;x++){ if(!fits(E.b,E.cur.t,r,x,0)) continue; let y=0; while(fits(E.b,E.cur.t,r,x,y+1)) y++;
+    const b=E.b.slice(); cells(E.cur.t,r).forEach(([cx,cy])=>{ if(y+cy>=0) b[(y+cy)*W+x+cx]=1; });
+    let lines=0; for(let row=0;row<H;row++) if(b.slice(row*W,row*W+W).every(v=>v)) lines++;
+    const hs=[]; let holes=0; for(let c=0;c<W;c++){ let top=H; for(let row=0;row<H;row++) if(b[row*W+c]){ top=row; break; } hs.push(H-top); for(let row=top+1;row<H;row++) if(!b[row*W+c]) holes++; }
+    const agg=hs.reduce((a,v)=>a+v,0), bump=hs.slice(1).reduce((a,v,i)=>a+Math.abs(v-hs[i]),0);
+    out.push({r,x, v:-0.51*agg+0.76*lines*W/10*1.3-0.36*holes*3-0.18*bump + Math.random()*[6,1.5,0.05][lv]}); }
+  out.sort((a,b)=>b.v-a.v); return lv===0 ? out[Math.floor(Math.random()*Math.min(4,out.length))] : out[0]; }
+startApp({ id:'tetris', title:'俄羅斯方塊對戰', icon:'🧱', minPlayers:2, maxPlayers:4, maxBots:3,
+  rule:'每個人各玩自己的俄羅斯方塊：⬅ ➡ 移動、↻ 旋轉、⬇ 加速、⤓ 直接落下（電腦用方向鍵和空白鍵）。<b>一次消 2 行以上會塞「垃圾行」給對手</b>（2 行→1、3 行→2、4 行→4）。方塊堆到頂就出局，<b>最後活下來的人獲勝！</b>',
+  init(players){ const boards={}, garb={}, alive=players.map(p=>p.id), lines={}, _E={};
+    players.forEach(p=>{ garb[p.id]=0; lines[p.id]=0; if(p.bot){ _E[p.id]=Eng.make(); } boards[p.id]='0'.repeat(200); });
+    return { boards, garb, lines, alive, _E, gid:Math.random(), moves:0, out:[] }; },
+  _attack(s, pid, n){ const tg=s.alive.filter(x=>x!==pid); if(!n||!tg.length) return; const t=tg[Math.floor(Math.random()*tg.length)]; s.garb[t]+=n; },
+  _die(s, pid){ if(!s.alive.includes(pid)) return; s.alive=s.alive.filter(x=>x!==pid); s.out.push(pid);
+    if(s.alive.length<=1){ s.phase='ended'; s.winners= s.alive.length ? s.alive.slice() : [pid]; } },
+  action(s, pid, a){
+    if(!s.alive.includes(pid)) return;
+    if(a.t==='prog' && typeof a.b==='string' && a.b.length===200){ s.boards[pid]=a.b; s.lines[pid]=+a.lines||0; s.moves++; return; }
+    if(a.t==='atk'){ this._attack(s, pid, Math.min(4,+a.n||0)); return; }
+    if(a.t==='dead'){ this._die(s, pid); return; }
+    if(a.t==='bp' && s._E[pid]){ const E=s._E[pid], p=bestPlace(E, a.lv);
+      if(p){ E.cur.r=p.r; E.cur.x=p.x; E.cur.y=0; Eng.drop(E); } const n=Eng.lock(E);
+      this._attack(s, pid, ATK[n]); Eng.garbage(E, s.garb[pid]-E.applied); E.applied=s.garb[pid];
+      Eng.spawn(E); s.boards[pid]=Eng.visible(E); s.lines[pid]=E.lines; s.moves++; if(E.dead) this._die(s, pid); }
+  },
+  react(s, me, lv){ if(!s._E[me] || !s.alive.includes(me)) return null; return {delay:[1500,950,560][lv]*(0.75+Math.random()*0.5), a:{t:'bp', lv}}; },
+  tag:(s,p)=> !s.alive ? '' : s.alive.includes(p.id) ? `消 ${s.lines[p.id]} 行` : '💀 出局',
+  render({state:s, myId, send, area, nameOf}){
+    const playing=s.phase==='playing';
+    if(area._gid!==s.gid){ area._gid=s.gid; area._E=Eng.make(); area._acc=0; area._last=performance.now(); area._sentDead=false; area._built=false; }
+    const E=area._E;
+    if(!area._built){ area._built=true;
+      area.innerHTML=`<div class="tw"><canvas class="main" width="200" height="400"></canvas><div class="side">下一個<canvas class="nx" width="80" height="80"></canvas><div>消行<br><b id="ln">0</b></div><div id="gw"></div></div></div>
+        <div class="ctl"><button class="secondary" data-k="L">⬅</button><button class="secondary" data-k="R">➡</button><button class="secondary" data-k="U">↻</button><button class="secondary" data-k="D">⬇</button><button data-k="X">⤓</button></div>
+        <div class="others"></div>`;
+      const act=k=>{ if(s2().phase!=='playing' || E.dead) return; const c=E.cur;
+        if(k==='L' && fits(E.b,c.t,c.r,c.x-1,c.y)) c.x--; if(k==='R' && fits(E.b,c.t,c.r,c.x+1,c.y)) c.x++;
+        if(k==='U'){ for(const dx of [0,-1,1,-2,2]) if(fits(E.b,c.t,c.r+1,c.x+dx,c.y)){ c.r=(c.r+1)&3; c.x+=dx; break; } }
+        if(k==='D'){ if(fits(E.b,c.t,c.r,c.x,c.y+1)) c.y++; else lock(); }
+        if(k==='X'){ Eng.drop(E); lock(); } paint(); };
+      const s2=()=>area._s;
+      const lock=()=>{ const n=Eng.lock(E); const st=area._s; if(ATK[n]) area._send({t:'atk', n:ATK[n]});
+        const inc=st.garb[myId]-E.applied; if(inc>0){ Eng.garbage(E,inc); E.applied=st.garb[myId]; }
+        Eng.spawn(E); area._send({t:'prog', b:Eng.visible(E), lines:E.lines}); if(E.dead && !area._sentDead){ area._sentDead=true; area._send({t:'dead'}); } };
+      const paint=()=>{ const g=area.querySelector('canvas.main').getContext('2d'); g.clearRect(0,0,200,400);
+        for(let y=2;y<H;y++) for(let x=0;x<W;x++){ const v=E.b[y*W+x]; if(v){ g.fillStyle=COLORS[v]; g.fillRect(x*20+1,(y-2)*20+1,18,18); } }
+        if(!E.dead){ const c=E.cur; let gy=c.y; while(fits(E.b,c.t,c.r,c.x,gy+1)) gy++;
+          g.globalAlpha=.25; cells(c.t,c.r).forEach(([cx,cy])=>{ if(gy+cy>=2){ g.fillStyle=COLORS[CI[c.t]]; g.fillRect((c.x+cx)*20+1,(gy+cy-2)*20+1,18,18); } }); g.globalAlpha=1;
+          cells(c.t,c.r).forEach(([cx,cy])=>{ if(c.y+cy>=2){ g.fillStyle=COLORS[CI[c.t]]; g.fillRect((c.x+cx)*20+1,(c.y+cy-2)*20+1,18,18); } }); }
+        if(E.dead){ g.fillStyle='rgba(0,0,0,.6)'; g.fillRect(0,0,200,400); g.fillStyle='#f87171'; g.font='bold 28px sans-serif'; g.textAlign='center'; g.fillText('出局',100,200); }
+        const n=area.querySelector('canvas.nx').getContext('2d'); n.clearRect(0,0,80,80); cells(E.next,0).forEach(([cx,cy])=>{ n.fillStyle=COLORS[CI[E.next]]; n.fillRect(8+cx*16,16+cy*16,15,15); });
+        area.querySelector('#ln').textContent=E.lines; };
+      area._paint=paint; area._act=act;
+      area.querySelectorAll('[data-k]').forEach(b=>{ b.addEventListener('pointerdown',e=>{ e.preventDefault(); act(b.dataset.k); clearInterval(area._rep); if('LRD'.includes(b.dataset.k)) area._rep=setInterval(()=>act(b.dataset.k),110); });
+        ['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>clearInterval(area._rep))); });
+      if(!area._kb){ area._kb=true; const K={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'U',ArrowDown:'D',' ':'X'}; document.addEventListener('keydown',e=>{ if(K[e.key]){ e.preventDefault(); area._act&&area._act(K[e.key]); } }); }
+      cancelAnimationFrame(area._raf);
+      const loop=t=>{ const st=area._s; if(st.phase==='playing' && !E.dead){ area._acc+=t-area._last; const speed=Math.max(120, 750-Math.floor(E.lines/5)*60);
+          while(area._acc>speed){ area._acc-=speed; const c=E.cur; if(fits(E.b,c.t,c.r,c.x,c.y+1)) c.y++; else lock(); } paint(); }
+        area._last=t; area._raf=requestAnimationFrame(loop); };
+      area._raf=requestAnimationFrame(loop);
+    }
+    area._s=s; area._send=send;
+    const pend=s.garb[myId]-E.applied; area.querySelector('#gw').innerHTML= pend>0 ? `<span class="warn">⚠ 垃圾 +${pend}</span>` : '';
+    area.querySelector('.others').innerHTML=s.players.filter(p=>p.id!==myId).map(p=>`<div class="${s.alive.includes(p.id)?'':'dead'}"><canvas width="50" height="100" data-b="${s.boards[p.id]}"></canvas>${esc(p.name)}</div>`).join('');
+    area.querySelectorAll('.others canvas').forEach(cv=>{ const g=cv.getContext('2d'), b=cv.dataset.b; for(let i=0;i<200;i++){ const v=+b[i]; if(v){ g.fillStyle=COLORS[v]; g.fillRect((i%10)*5,Math.floor(i/10)*5,5,5); } } });
+    area._paint();
+    if(playing) return E.dead ? '💀 你出局了，觀戰中' : '🧱 消行攻擊對手！';
+    cancelAnimationFrame(area._raf); area._built=false;
+  }
+});
+</script></body></html>

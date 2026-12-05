@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=14"><script src="../common/common.js?v=14"></script>
+<style>
+.sd { display:grid; grid-template-columns:repeat(9,1fr); width:min(100%,440px); margin:0 auto; border:3px solid #e2e8f0; border-radius:6px; overflow:hidden; background:#e2e8f0; gap:1px; }
+.sd .c { aspect-ratio:1; background:#0f172a; display:flex; align-items:center; justify-content:center; font-size:min(5.5vw,24px); cursor:pointer; user-select:none; }
+.sd .c.g { font-weight:900; color:#e2e8f0; } .sd .c.u { color:#60a5fa; font-weight:700; }
+.sd .c.br { border-right:2px solid #e2e8f0; } .sd .c.bb { border-bottom:2px solid #e2e8f0; }
+.sd .c.hl { background:#1e3a5f; } .sd .c.same { background:#334a7a; } .sd .c.sel { background:#4f46e5 !important; color:#fff; }
+.sd .c.bad { animation:bad .5s; } @keyframes bad { 0%,100%{background:#0f172a} 30%{background:#dc2626} }
+.np { display:grid; grid-template-columns:repeat(9,1fr); gap:4px; width:min(100%,440px); margin:10px auto 0; }
+.np button { margin:0; padding:10px 0; font-size:20px; } .np button.done { opacity:.25; }
+.bars { margin-top:12px; } .bars div { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:14px; }
+.bars .n { width:110px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .bars .bar { flex:1; height:12px; background:#0f172a; border-radius:6px; overflow:hidden; } .bars .bar i { display:block; height:100%; background:#22c55e; }
+</style></head><body><script>
+// 產生數獨：先隨機填滿，再挖洞並確認只有唯一解
+function solveCount(g, limit=2){ let cnt=0; const a=g.slice();
+  const ok=(i,v)=>{ const r=Math.floor(i/9), c=i%9, br=r-r%3, bc=c-c%3; for(let k=0;k<9;k++){ if(a[r*9+k]===v||a[k*9+c]===v||a[(br+Math.floor(k/3))*9+bc+k%3]===v) return false; } return true; };
+  const rec=()=>{ let best=-1, bn=10, opts=null;
+    for(let i=0;i<81;i++) if(!a[i]){ const o=[]; for(let v=1;v<=9;v++) if(ok(i,v)) o.push(v); if(o.length<bn){ bn=o.length; best=i; opts=o; if(!bn) return; } }
+    if(best<0){ cnt++; return; } for(const v of opts){ a[best]=v; rec(); a[best]=0; if(cnt>=limit) return; } };
+  rec(); return cnt; }
+function generate(givens){ const a=Array(81).fill(0);
+  const ok=(i,v)=>{ const r=Math.floor(i/9), c=i%9, br=r-r%3, bc=c-c%3; for(let k=0;k<9;k++){ if(a[r*9+k]===v||a[k*9+c]===v||a[(br+Math.floor(k/3))*9+bc+k%3]===v) return false; } return true; };
+  const fill=i=>{ if(i===81) return true; const vs=[1,2,3,4,5,6,7,8,9].sort(()=>Math.random()-.5); for(const v of vs) if(ok(i,v)){ a[i]=v; if(fill(i+1)) return true; a[i]=0; } return false; };
+  fill(0); const sol=a.slice(), p=a.slice(), order=[...Array(81).keys()].sort(()=>Math.random()-.5); let left=81;
+  for(const i of order){ if(left<=givens) break; const v=p[i]; p[i]=0; if(solveCount(p)!==1) p[i]=v; else left--; }
+  return {puz:p, sol}; }
+startApp({ id:'sudoku', title:'數獨對戰', icon:'🔢', minPlayers:2, maxPlayers:6, maxBots:3,
+  rule:'大家同時解<b>同一題</b>數獨：每一橫列、每一直行、每個 3×3 九宮格都要剛好有 1~9 各一個。點格子再點數字填入，<b>填錯會閃紅燈並記一次錯誤</b>（只有填對的會留下來）。下面看得到每個人的進度，<b>最先填完的人獲勝！</b>',
+  settingsHtml:'<label class="muted">難度（題目）</label><select id="dSel"><option value="40">簡單（40 個提示）</option><option value="32" selected>普通（32 個提示）</option><option value="27">困難（27 個提示）</option></select>',
+  readSettings:()=>({g:+document.getElementById('dSel').value}),
+  init(players, set){ const {puz,sol}=generate(set.g), empty=puz.filter(x=>!x).length, _priv={}, prog={}, miss={};
+    players.forEach(p=>{ _priv[p.id]={grid:puz.slice()}; prog[p.id]=0; miss[p.id]=0; });
+    return { puz, _sol:sol, _priv, prog, miss, empty, moves:0, gid:Math.random() }; },
+  action(s, pid, a){
+    const i=a.i, v=a.v, g=s._priv[pid]?.grid; if(!g || !(i>=0&&i<81) || s.puz[i] || g[i]) return;
+    if(s._sol[i]===v){ g[i]=v; s.prog[pid]++; s.moves++; if(s.prog[pid]>=s.empty){ s.phase='ended'; s.winners=[pid]; s.note='最快完成！'; } }
+    else s.miss[pid]++;
+  },
+  react(s, me, lv){ const g=s._priv[me].grid, open=[...Array(81).keys()].filter(i=>!g[i]); if(!open.length) return null;
+    const i=open[Math.floor(Math.random()*open.length)];
+    if(lv===0 && Math.random()<.15) return {delay:4000+Math.random()*4000, a:{i, v:1+Math.floor(Math.random()*9)}};
+    return {delay:[9500,5500,3200][lv]*(0.6+Math.random()*0.8), a:{i, v:s._sol[i]}}; },
+  tag:(s,p)=> s.prog ? `${Math.round(s.prog[p.id]/s.empty*100)}%・錯 ${s.miss[p.id]}` : '',
+  render({state:s, mine, myId, send, area, nameOf}){
+    const g=mine?.grid||s.puz, sel=area._sel??-1, sv=sel>=0?g[sel]:0;
+    if(area._gid!==s.gid){ area._gid=s.gid; area._sel=-1; area._miss=s.miss[myId]; }
+    const bad=s.miss[myId]>area._miss ? area._last : -1; area._miss=s.miss[myId];
+    const cnt=v=>g.filter(x=>x===v).length;
+    const r=i=>Math.floor(i/9), c=i=>i%9, bx=i=>Math.floor(r(i)/3)*3+Math.floor(c(i)/3);
+    area.innerHTML=`<div class="sd">${g.map((v,i)=>{ const cls=[s.puz[i]?'g':v?'u':'', c(i)===2||c(i)===5?'br':'', r(i)===2||r(i)===5?'bb':'',
+      i===sel?'sel':'', sel>=0&&i!==sel&&(r(i)===r(sel)||c(i)===c(sel)||bx(i)===bx(sel))?'hl':'', sv&&v===sv&&i!==sel?'same':'', i===bad?'bad':''].join(' ');
+      return `<div class="c ${cls}" data-i="${i}">${v||''}</div>`; }).join('')}</div>
+      ${s.phase==='playing'?`<div class="np">${[1,2,3,4,5,6,7,8,9].map(v=>`<button class="secondary ${cnt(v)>=9?'done':''}" data-v="${v}">${v}</button>`).join('')}</div>`:''}
+      <div class="bars">${s.players.map(p=>`<div><span class="n">${esc(p.name)}</span><span class="bar"><i style="width:${s.prog[p.id]/s.empty*100}%"></i></span><span>${s.prog[p.id]}/${s.empty}</span></div>`).join('')}</div>`;
+    const draw=()=>this.render(arguments[0]);
+    area.querySelectorAll('.sd .c').forEach(e=>e.onclick=()=>{ area._sel=+e.dataset.i; draw(); });
+    area.querySelectorAll('.np button').forEach(b=>b.onclick=()=>{ const i=area._sel; if(i==null||i<0||s.puz[i]||g[i]) return; area._last=i; send({i, v:+b.dataset.v}); });
+    if(!area._kb){ area._kb=true; document.addEventListener('keydown',e=>{ const v=+e.key; if(v>=1&&v<=9) area.querySelector('.np button[data-v="'+v+'"]')?.click(); }); }
+    if(s.phase==='playing') return '✏️ 點格子、再點數字';
+  }
+});
+</script></body></html>

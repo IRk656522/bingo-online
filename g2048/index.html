@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=14"><script src="../common/common.js?v=14"></script>
+<style>
+.g4 { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; background:#475569; padding:6px; border-radius:10px; width:min(100%,360px); margin:0 auto; touch-action:none; }
+.g4 .t { aspect-ratio:1; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:min(7vw,30px); background:#64748b; color:#fff; }
+.mini { display:inline-grid; grid-template-columns:repeat(4,1fr); gap:2px; background:#475569; padding:3px; border-radius:6px; width:92px; }
+.mini .t { aspect-ratio:1; border-radius:2px; font-size:8px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; }
+.top { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; } .top b { font-size:22px; } .timer { color:#f97316; font-weight:800; font-size:20px; }
+.others { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:12px; } .others div { text-align:center; font-size:12px; }
+.arrows { display:grid; grid-template-columns:repeat(3,56px); gap:6px; justify-content:center; margin-top:10px; } .arrows button { margin:0; padding:10px 0; }
+.over { text-align:center; color:#f87171; margin-top:6px; }
+</style></head><body><script>
+const TC={2:'#eee4da',4:'#ede0c8',8:'#f2b179',16:'#f59563',32:'#f67c5f',64:'#f65e3b',128:'#edcf72',256:'#edcc61',512:'#edc850',1024:'#edc53f',2048:'#edc22e'};
+const tileStyle=v=> v ? `background:${TC[v]||'#3c3a32'};color:${v<=4?'#776e65':'#fff'}` : '';
+const spawn=b=>{ const e=b.map((v,i)=>v?-1:i).filter(i=>i>=0); if(e.length) b[e[Math.floor(Math.random()*e.length)]]=Math.random()<.9?2:4; };
+const newBoard=()=>{ const b=Array(16).fill(0); spawn(b); spawn(b); return b; };
+// 0 左 1 上 2 右 3 下；回傳 {b, gain, moved}
+function slide(b,d){ const n=b.slice(); let gain=0, moved=false;
+  for(let k=0;k<4;k++){ const idx=[0,1,2,3].map(j=> d===0?k*4+j : d===2?k*4+3-j : d===1?j*4+k : (3-j)*4+k);
+    const line=idx.map(i=>n[i]).filter(v=>v), out=[];
+    for(let j=0;j<line.length;j++){ if(line[j]===line[j+1]){ out.push(line[j]*2); gain+=line[j]*2; j++; } else out.push(line[j]); }
+    idx.forEach((i,j)=>{ const v=out[j]||0; if(n[i]!==v) moved=true; n[i]=v; }); }
+  return {b:n, gain, moved}; }
+const canMove=b=>[0,1,2,3].some(d=>slide(b,d).moved);
+function aiMove(b, lv){ const ds=[0,1,2,3].filter(d=>slide(b,d).moved); if(!ds.length) return null;
+  if(lv===0) return ds[Math.floor(Math.random()*ds.length)];
+  const H=bb=>{ const e=bb.filter(v=>!v).length; let mono=0; for(let r=0;r<4;r++) for(let c=0;c<3;c++){ const a=bb[r*4+c], x=bb[r*4+c+1]; mono-=Math.abs(Math.log2(a||1)-Math.log2(x||1)); }
+    for(let c=0;c<4;c++) for(let r=0;r<3;r++){ const a=bb[r*4+c], x=bb[r*4+c+4]; mono-=Math.abs(Math.log2(a||1)-Math.log2(x||1)); }
+    const mx=Math.max(...bb); return e*2.7 + mono*0.5 + ([0,3,12,15].some(i=>bb[i]===mx)?mx*0.02+3:0); };
+  if(lv===1){ return ds.map(d=>{ const r=slide(b,d); return {d, v:r.gain*0.05+H(r.b)+Math.random()}; }).sort((x,y)=>y.v-x.v)[0].d; }
+  const exp=(bb,depth)=>{ if(!depth) return H(bb); const e=bb.map((v,i)=>v?-1:i).filter(i=>i>=0); if(!e.length) return H(bb); let t=0;
+    const sample=e.length>6?e.sort(()=>Math.random()-.5).slice(0,6):e;
+    for(const i of sample){ for(const [v,p] of [[2,.9],[4,.1]]){ bb[i]=v; let best=-1e9; for(let d=0;d<4;d++){ const r=slide(bb,d); if(r.moved) best=Math.max(best, r.gain*0.05+exp(r.b,depth-1)); } bb[i]=0; t+=p*(best<-1e8?-50:best); } }
+    return t/sample.length; };
+  return ds.map(d=>{ const r=slide(b,d); return {d, v:r.gain*0.05+exp(r.b.slice(),1)}; }).sort((x,y)=>y.v-x.v)[0].d; }
+startApp({ id:'g2048', title:'2048 對戰', icon:'🧮', minPlayers:2, maxPlayers:6, maxBots:3,
+  rule:'每個人各玩自己的 2048：滑動（或用方向鍵）讓所有方塊往同一邊移動，兩個<b>一樣的數字碰在一起就會合併</b>成兩倍並得分。時間到時<b>分數最高的人獲勝</b>；有人先合出 2048 就直接贏！下面看得到對手的盤面。',
+  settingsHtml:'<label class="muted">時間</label><select id="tSel"><option value="90">1 分半</option><option value="180" selected>3 分鐘</option><option value="300">5 分鐘</option></select>',
+  readSettings:()=>({t:+document.getElementById('tSel').value}),
+  init(players, set){ const prog={}, _b={}; players.forEach(p=>{ const b=newBoard(); prog[p.id]={score:0, b, over:false}; if(p.bot) _b[p.id]=b; });
+    return { prog, _b, T:set.t, gid:Math.random(), moves:0 }; },
+  start(s, ctx){ s.endsAt=Date.now()+s.T*1000; const g=s.gid; ctx.later(s.T*1000, st=>{ if(st.gid===g) this._finish(st,'時間到！'); }); },
+  _finish(s, why){ const m=Math.max(...Object.values(s.prog).map(p=>p.score)); s.phase='ended'; s.winners=Object.keys(s.prog).filter(k=>s.prog[k].score===m); s.note=why; if(s.winners.length===s.players.length && s.players.length>1) s.draw=true; },
+  action(s, pid, a){
+    const P=s.prog[pid]; if(!P || P.over) return;
+    if(a.t==='prog' && Array.isArray(a.b) && a.b.length===16){ P.b=a.b.map(v=>+v||0); P.score=+a.score||0; P.over=!!a.over; s.moves++; }
+    else if(a.t==='bm' && s._b[pid]){ const r=slide(s._b[pid],a.d); if(!r.moved) return; spawn(r.b); s._b[pid]=r.b; P.b=r.b; P.score+=r.gain; P.over=!canMove(r.b); s.moves++; }
+    else return;
+    if(P.b.includes(2048)) return this._finish(s, '合出 2048！');
+    if(Object.values(s.prog).every(p=>p.over)) this._finish(s, '大家都動不了了');
+  },
+  react(s, me, lv){ const b=s._b[me]; if(!b || s.prog[me].over) return null; const d=aiMove(b,lv); if(d==null) return null;
+    return {delay:[1100,650,420][lv]*(0.7+Math.random()*0.6), a:{t:'bm', d}}; },
+  tag:(s,p)=> s.prog ? s.prog[p.id].score+' 分'+(s.prog[p.id].over?'・卡住':'') : '',
+  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
+  render({state:s, myId, send, area, nameOf}){
+    if(area._gid!==s.gid){ area._gid=s.gid; area._G={b:s.prog[myId]?.b?.slice()||newBoard(), score:0, over:false}; }
+    const G=area._G, playing=s.phase==='playing';
+    const move=d=>{ if(!playing||G.over) return; const r=slide(G.b,d); if(!r.moved) return; spawn(r.b); G.b=r.b; G.score+=r.gain; G.over=!canMove(G.b); paint(); send({t:'prog', b:G.b, score:G.score, over:G.over}); };
+    const paint=()=>{ const el=area.querySelector('.g4'); if(el) el.innerHTML=G.b.map(v=>`<div class="t" style="${tileStyle(v)}">${v||''}</div>`).join(''); const sc=area.querySelector('#sc'); if(sc) sc.textContent=G.score; };
+    area.innerHTML=`<div class="top"><span>分數 <b id="sc">${G.score}</b></span><span class="timer" id="tm"></span></div><div class="g4"></div>
+      ${G.over&&playing?'<div class="over">沒有可以移動的方向了，等時間結束…</div>':''}
+      ${playing?'<div class="arrows"><span></span><button class="secondary" data-d="1">⬆</button><span></span><button class="secondary" data-d="0">⬅</button><button class="secondary" data-d="3">⬇</button><button class="secondary" data-d="2">➡</button></div>':''}
+      <div class="others">${s.players.filter(p=>p.id!==myId).map(p=>`<div><div class="mini">${s.prog[p.id].b.map(v=>`<div class="t" style="${tileStyle(v)}">${v||''}</div>`).join('')}</div><div>${esc(p.name)}<br>${s.prog[p.id].score} 分</div></div>`).join('')}</div>`;
+    paint();
+    area.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>move(+b.dataset.d));
+    clearInterval(area._ti); const tm=area.querySelector('#tm'); const tick=()=>{ tm.textContent= playing ? '⏱ '+Math.max(0,Math.ceil((s.endsAt-Date.now())/1000)) : ''; }; tick(); area._ti=setInterval(tick,500);
+    area._move=move;
+    if(!area._kb){ area._kb=true; const K={ArrowLeft:0,ArrowUp:1,ArrowRight:2,ArrowDown:3,a:0,w:1,d:2,s:3};
+      document.addEventListener('keydown',e=>{ if(K[e.key]!=null){ e.preventDefault(); area._move(K[e.key]); } });
+      let sx,sy; area.addEventListener('touchstart',e=>{ if(!e.target.closest('.g4')) return; sx=e.touches[0].clientX; sy=e.touches[0].clientY; },{passive:true});
+      area.addEventListener('touchend',e=>{ if(sx==null) return; const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy; sx=null; if(Math.max(Math.abs(dx),Math.abs(dy))<25) return; area._move(Math.abs(dx)>Math.abs(dy)?(dx>0?2:0):(dy>0?3:1)); }); }
+    if(playing) return G.over ? '卡住了！' : '🧮 滑動合併數字';
+  }
+});
+</script></body></html>

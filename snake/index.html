@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=14"><script src="../common/common.js?v=14"></script>
+<style>
+.sk { width:min(100%,440px); aspect-ratio:1; background:#0b1220; border:2px solid #334155; border-radius:8px; display:block; margin:0 auto; touch-action:none; }
+.pad { display:grid; grid-template-columns:repeat(3,64px); gap:6px; justify-content:center; margin-top:10px; } .pad button { margin:0; padding:14px 0; font-size:20px; touch-action:manipulation; }
+.top { display:flex; justify-content:space-between; margin-bottom:6px; } .timer { color:#f97316; font-weight:800; }
+</style></head><body><script>
+const N=24, TICK=150, COLS=['#22c55e','#3b82f6','#eab308','#ec4899','#a855f7','#f97316'];
+const D=[[1,0],[0,1],[-1,0],[0,-1]]; // 右 下 左 上
+const STARTS=[[3,3,0],[20,20,2],[20,3,1],[3,20,3],[12,2,1],[12,21,3]];
+startApp({ id:'snake', title:'貪食蛇對戰', icon:'🐍', minPlayers:2, maxPlayers:6, maxBots:5,
+  rule:'大家在<b>同一個場地</b>即時操作自己的蛇：用方向鍵、滑動螢幕或下面的按鈕轉彎。吃到 🍎 會變長。<b>撞到牆、撞到自己或別人的身體就出局</b>（頭對頭兩邊都出局）。最後活下來的人獲勝；時間到時<b>最長的蛇獲勝</b>！',
+  settingsHtml:'<label class="muted">時間</label><select id="tSel"><option value="60">1 分鐘</option><option value="120" selected>2 分鐘</option></select>',
+  readSettings:()=>({t:+document.getElementById('tSel').value}),
+  init(players, set){ const sn={}; players.forEach((p,i)=>{ const [x,y,d]=STARTS[i], body=[]; for(let k=0;k<3;k++) body.push([x-D[d][0]*k, y-D[d][1]*k]); sn[p.id]={body, d, nd:d, alive:true, c:COLS[i]}; });
+    const s={ sn, food:[], T:set.t, tick:0, stage:'count', gid:Math.random(), moves:0 }; for(let k=0;k<4;k++) this._food(s); return s; },
+  _food(s){ for(let t=0;t<200;t++){ const x=Math.floor(Math.random()*N), y=Math.floor(Math.random()*N); if(Object.values(s.sn).some(q=>q.body.some(b=>b[0]===x&&b[1]===y)) || s.food.some(f=>f[0]===x&&f[1]===y)) continue; s.food.push([x,y]); return; } },
+  start(s, ctx){ const g=s.gid; s.endsAt=Date.now()+2500+s.T*1000;
+    ctx.later(2500, st=>{ if(st.gid!==g) return; st.stage='run'; const step=()=>ctx.later(TICK, s2=>{ if(s2.gid!==g||s2.phase!=='playing') return; this._tick(s2); if(s2.phase==='playing') step(); }); step(); });
+    ctx.later(2500+s.T*1000, st=>{ if(st.gid!==g) return; const al=Object.entries(st.sn).filter(([k,v])=>v.alive), pool=al.length?al:Object.entries(st.sn);
+      const m=Math.max(...pool.map(([k,v])=>v.body.length)); st.phase='ended'; st.winners=pool.filter(([k,v])=>v.body.length===m).map(([k])=>k); st.note='時間到！最長的蛇獲勝'; }); },
+  _tick(s){ s.tick++; const live=Object.entries(s.sn).filter(([k,v])=>v.alive);
+    const heads={}; for(const [k,v] of live){ if((v.nd+2)%4!==v.d) v.d=v.nd; const h=v.body[0]; heads[k]=[h[0]+D[v.d][0], h[1]+D[v.d][1]]; }
+    const eat={}; for(const [k] of live){ const h=heads[k]; const fi=s.food.findIndex(f=>f[0]===h[0]&&f[1]===h[1]); if(fi>=0){ eat[k]=true; s.food.splice(fi,1); } }
+    for(const [k,v] of live){ v.body.unshift(heads[k]); if(!eat[k]) v.body.pop(); }
+    const dead=[];
+    for(const [k,v] of live){ const h=v.body[0]; if(h[0]<0||h[0]>=N||h[1]<0||h[1]>=N){ dead.push(k); continue; }
+      for(const [k2,v2] of live){ const segs = k2===k ? v2.body.slice(1) : v2.body; if(segs.some(b=>b[0]===h[0]&&b[1]===h[1])){ dead.push(k); break; } } }
+    dead.forEach(k=>{ const v=s.sn[k]; v.alive=false; v.body.slice(1).forEach((b,i)=>{ if(i%3===0 && b[0]>=0&&b[0]<N&&b[1]>=0&&b[1]<N) s.food.push(b.slice()); }); });
+    Object.keys(eat).forEach(()=>this._food(s)); while(s.food.length<3) this._food(s);
+    const al=Object.entries(s.sn).filter(([k,v])=>v.alive);
+    if(s.players.length>1 && al.length<=1){ s.phase='ended'; s.winners= al.length ? [al[0][0]] : dead; s.note= al.length?'最後的倖存者！':'同歸於盡'; if(!al.length && dead.length===s.players.length) s.draw=true; } },
+  action(s, pid, a){ const v=s.sn[pid]; if(!v||!v.alive) return; if(a.t==='dir' && a.d>=0&&a.d<=3 && (a.d+2)%4!==v.d){ v.nd=a.d; } },
+  react(s, me, lv){ const v=s.sn[me]; if(s.stage!=='run' || !v.alive || s['_t'+me]===s.tick) return null; s['_t'+me]=s.tick;
+    const occ=new Set(); Object.values(s.sn).forEach(q=>{ if(q.alive) q.body.forEach(b=>occ.add(b[0]+','+b[1])); });
+    const h=v.body[0], free=(x,y)=>x>=0&&x<N&&y>=0&&y<N&&!occ.has(x+','+y);
+    const opts=[0,1,2,3].filter(d=>(d+2)%4!==v.d).filter(d=>free(h[0]+D[d][0],h[1]+D[d][1]));
+    if(!opts.length) return null;
+    const room=(x,y)=>{ const seen=new Set([x+','+y]), q=[[x,y]]; while(q.length&&seen.size<60){ const [a,b]=q.shift(); for(const [dx,dy] of D){ const k=(a+dx)+','+(b+dy); if(!seen.has(k)&&free(a+dx,b+dy)){ seen.add(k); q.push([a+dx,b+dy]); } } } return seen.size; };
+    const nearest=(x,y)=>Math.min(...s.food.map(f=>Math.abs(f[0]-x)+Math.abs(f[1]-y)));
+    let d;
+    if(lv===0) d = opts.includes(v.d)&&Math.random()<.75 ? v.d : opts[Math.floor(Math.random()*opts.length)];
+    else d = opts.map(o=>{ const x=h[0]+D[o][0], y=h[1]+D[o][1]; let sc=-nearest(x,y);
+        if(lv===2){ const r=room(x,y); sc += r<v.body.length+3 ? -100+r : 0;
+          for(const [k,q] of Object.entries(s.sn)) if(k!==me&&q.alive){ const oh=q.body[0]; if(Math.abs(oh[0]-x)+Math.abs(oh[1]-y)===1) sc-=15; } }
+        else if(room(x,y)<4) sc-=30;
+        return {o, sc:sc+Math.random()*(lv===1?1.5:0.2)}; }).sort((a,b)=>b.sc-a.sc)[0].o;
+    return {delay:20, a:{t:'dir', d}}; },
+  tag:(s,p)=> s.sn ? `<span style="color:${s.sn[p.id].c}">■</span> 長 ${s.sn[p.id].body.length}${s.sn[p.id].alive?'':'・💀'}` : '',
+  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
+  render({state:s, myId, send, area}){
+    const me=s.sn[myId];
+    if(area._gid!==s.gid){ area._gid=s.gid;
+      area.innerHTML=`<div class="top"><span id="ln"></span><span class="timer" id="tm"></span></div><canvas class="sk" width="480" height="480"></canvas>
+        <div class="pad"><span></span><button class="secondary" data-d="3">⬆</button><span></span><button class="secondary" data-d="2">⬅</button><button class="secondary" data-d="1">⬇</button><button class="secondary" data-d="0">➡</button></div>`;
+      area.querySelectorAll('[data-d]').forEach(b=>b.addEventListener('pointerdown',e=>{ e.preventDefault(); area._send({t:'dir', d:+b.dataset.d}); }));
+      const cv=area.querySelector('canvas'); let sx,sy;
+      cv.addEventListener('touchstart',e=>{ sx=e.touches[0].clientX; sy=e.touches[0].clientY; e.preventDefault(); },{passive:false});
+      cv.addEventListener('touchmove',e=>{ if(sx==null) return; const dx=e.touches[0].clientX-sx, dy=e.touches[0].clientY-sy; if(Math.max(Math.abs(dx),Math.abs(dy))<20) return;
+        area._send({t:'dir', d:Math.abs(dx)>Math.abs(dy)?(dx>0?0:2):(dy>0?1:3)}); sx=e.touches[0].clientX; sy=e.touches[0].clientY; e.preventDefault(); },{passive:false});
+      if(!area._kb){ area._kb=true; const K={ArrowRight:0,ArrowDown:1,ArrowLeft:2,ArrowUp:3,d:0,s:1,a:2,w:3}; document.addEventListener('keydown',e=>{ if(K[e.key]!=null&&area._send){ e.preventDefault(); area._send({t:'dir', d:K[e.key]}); } }); }
+      clearInterval(area._ti); area._ti=setInterval(()=>{ const st=area._s; const tm=area.querySelector('#tm'); if(tm) tm.textContent= st.phase==='playing' ? '⏱ '+Math.max(0,Math.ceil((st.endsAt-Date.now())/1000)) : ''; },500);
+    }
+    area._s=s; area._send=send;
+    const g=area.querySelector('canvas').getContext('2d'), Z=480/N; g.clearRect(0,0,480,480);
+    g.strokeStyle='#1e293b'; for(let i=1;i<N;i++){ g.beginPath(); g.moveTo(i*Z,0); g.lineTo(i*Z,480); g.moveTo(0,i*Z); g.lineTo(480,i*Z); g.stroke(); }
+    g.font=(Z-2)+'px serif'; g.textAlign='center'; g.textBaseline='middle'; s.food.forEach(f=>g.fillText('🍎',f[0]*Z+Z/2,f[1]*Z+Z/2+1));
+    for(const [k,v] of Object.entries(s.sn)){ if(!v.alive) continue; v.body.forEach((b,i)=>{ g.fillStyle=v.c; g.globalAlpha=i?0.85:1; g.fillRect(b[0]*Z+1,b[1]*Z+1,Z-2,Z-2); });
+      g.globalAlpha=1; const h=v.body[0]; g.fillStyle='#fff'; g.fillRect(h[0]*Z+Z*0.3,h[1]*Z+Z*0.3,Z*0.4,Z*0.4); if(k===myId){ g.strokeStyle='#fff'; g.lineWidth=2; g.strokeRect(h[0]*Z+1,h[1]*Z+1,Z-2,Z-2); g.lineWidth=1; } }
+    if(s.stage==='count' && s.phase==='playing'){ g.fillStyle='rgba(0,0,0,.5)'; g.fillRect(0,0,480,480); g.fillStyle='#fff'; g.font='bold 40px sans-serif'; g.fillText('準備…',240,240); }
+    area.querySelector('#ln').innerHTML=me?`<span style="color:${me.c}">■</span> 你的蛇・長 ${me.body.length}`:'';
+    if(s.phase==='playing') return !me?.alive ? '💀 你出局了，觀戰中' : s.stage==='count' ? '準備開始！' : '🐍 吃蘋果、別撞到！';
+  }
+});
+</script></body></html>
