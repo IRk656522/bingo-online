@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>賓果連線</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --me:#22c55e; --other:#f97316; --accent:#6366f1; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; justify-content:center; }
+  .wrap { width:100%; max-width:520px; padding:16px; }
+  h1 { text-align:center; margin:8px 0 16px; font-size:28px; }
+  .card { background:var(--card); border-radius:14px; padding:16px; margin-bottom:14px; }
+  input, select { width:100%; padding:12px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:var(--text); font-size:16px; margin:6px 0 12px; }
+  button { width:100%; padding:13px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:17px; font-weight:600; cursor:pointer; margin-top:6px; }
+  button.secondary { background:#334155; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .hidden { display:none !important; }
+  .center { text-align:center; }
+  .muted { color:var(--muted); font-size:14px; }
+  .code { font-size:34px; letter-spacing:6px; font-weight:800; text-align:center; margin:6px 0; }
+  #qr { display:flex; justify-content:center; margin:10px 0; }
+  #qr img { background:#fff; padding:8px; border-radius:10px; width:200px; height:200px; image-rendering:pixelated; }
+  .players { list-style:none; padding:0; margin:8px 0 0; }
+  .players li { padding:8px 10px; border-radius:8px; background:#0f172a; margin:5px 0; display:flex; justify-content:space-between; align-items:center; }
+  .players li.turn { outline:2px solid var(--accent); }
+  .badge { font-size:12px; padding:2px 8px; border-radius:99px; background:#334155; }
+  .board { display:grid; gap:6px; margin:10px 0; }
+  .cell { aspect-ratio:1; display:flex; align-items:center; justify-content:center; background:#0f172a; border:2px solid #334155; border-radius:10px; font-size:clamp(14px,5vw,24px); font-weight:700; cursor:pointer; user-select:none; transition:transform .08s; position:relative; }
+  .cell:active { transform:scale(.94); }
+  .cell.me { background:var(--me); border-color:var(--me); color:#052e16; }
+  .cell.other { background:var(--other); border-color:var(--other); color:#431407; }
+  .cell.line { box-shadow:0 0 0 3px #facc15 inset; }
+  .cell.disabled { cursor:default; }
+  .status { text-align:center; font-size:18px; font-weight:700; min-height:26px; }
+  .legend { display:flex; gap:14px; justify-content:center; font-size:13px; color:var(--muted); }
+  .dot { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:middle; margin-right:4px; }
+  .result { font-size:26px; font-weight:800; text-align:center; padding:12px 0 4px; }
+  .win { color:#facc15; } .lose { color:#f87171; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎱 賓果連線</h1>
+
+  <!-- 首頁 -->
+  <div id="home" class="card">
+    <label class="muted">你的暱稱</label>
+    <input id="nameInput" maxlength="10" placeholder="輸入暱稱">
+    <button id="createBtn">開房間</button>
+    <div style="height:12px"></div>
+    <label class="muted">或輸入房間代碼加入</label>
+    <input id="codeInput" maxlength="6" placeholder="例如 AB12CD" style="text-transform:uppercase">
+    <button id="joinBtn" class="secondary">加入房間</button>
+    <p id="homeMsg" class="muted center"></p>
+  </div>
+
+  <!-- 等待室 -->
+  <div id="lobby" class="card hidden">
+    <div class="center muted">房間代碼</div>
+    <div class="code" id="roomCode"></div>
+    <div id="qr"></div>
+    <div class="center muted">用手機相機掃描 QR Code 加入</div>
+    <div class="row" style="margin-top:8px"><button id="copyBtn" class="secondary">複製邀請連結</button></div>
+    <div id="hostSettings" class="hidden" style="margin-top:14px">
+      <label class="muted">盤面大小（N×N，達成 N 條線獲勝）</label>
+      <select id="sizeSelect">
+        <option value="3">3 × 3</option><option value="4">4 × 4</option>
+        <option value="5" selected>5 × 5</option><option value="6">6 × 6</option><option value="7">7 × 7</option>
+      </select>
+      <button id="startBtn">開始遊戲</button>
+    </div>
+    <p id="waitMsg" class="center muted hidden">等待房主開始遊戲…</p>
+    <ul class="players" id="lobbyPlayers"></ul>
+  </div>
+
+  <!-- 遊戲 -->
+  <div id="game" class="hidden">
+    <div class="card">
+      <div class="status" id="status"></div>
+      <div class="legend" style="margin-top:6px">
+        <span><span class="dot" style="background:var(--me)"></span>我選的</span>
+        <span><span class="dot" style="background:var(--other)"></span>別人選的</span>
+        <span><span class="dot" style="background:#facc15"></span>連線</span>
+      </div>
+      <div class="board" id="board"></div>
+      <div class="center muted" id="lineInfo"></div>
+      <div id="resultBox" class="hidden">
+        <div class="result" id="resultText"></div>
+        <button id="againBtn" class="hidden">再玩一局</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="muted">玩家（連線數）</div>
+      <ul class="players" id="gamePlayers"></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+const PREFIX = 'bingo-tw-room-';
+const $ = id => document.getElementById(id);
+let peer, isHost = false, myId, roomCode, hostConn;
+const conns = {};            // host: peerId -> conn
+let state = null;            // 由房主維護、廣播
+let myName = localStorage.getItem('bingoName') || '';
+$('nameInput').value = myName;
+
+function show(id){ ['home','lobby','game'].forEach(s=>$(s).classList.toggle('hidden', s!==id)); }
+function genCode(){ const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({length:6},()=>c[Math.floor(Math.random()*c.length)]).join(''); }
+function getName(){ const n=$('nameInput').value.trim(); if(!n){ $('homeMsg').textContent='請先輸入暱稱'; return null; } localStorage.setItem('bingoName',n); return n; }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+/* ---------- 房主 ---------- */
+function createRoom(){
+  const name = getName(); if(!name) return;
+  roomCode = genCode(); isHost = true;
+  $('homeMsg').textContent = '建立中…';
+  peer = new Peer(PREFIX + roomCode);
+  peer.on('open', id => {
+    myId = id;
+    state = { phase:'lobby', size:5, players:[{id, name}], boards:{}, called:[], turn:0, winners:[] };
+    showLobby();
+    broadcast();
+  });
+  peer.on('error', e => { if(e.type==='unavailable-id'){ peer.destroy(); createRoom(); } else $('homeMsg').textContent='連線錯誤：'+e.type; });
+  peer.on('connection', conn => {
+    conn.on('data', msg => hostHandle(conn.peer, msg, conn));
+    conn.on('close', () => leave(conn.peer));
+  });
+}
+function leave(pid){
+  delete conns[pid];
+  const idx = state.players.findIndex(p=>p.id===pid);
+  if(idx<0) return;
+  state.players.splice(idx,1);
+  if(state.phase==='playing'){
+    if(idx < state.turn) state.turn--;
+    if(state.players.length) state.turn %= state.players.length;
+    if(state.players.length < 2){ state.phase='ended'; state.winners = state.players.map(p=>p.id); }
+  }
+  broadcast();
+}
+function hostHandle(pid, msg, conn){
+  if(msg.type==='join'){
+    if(state.phase!=='lobby'){ conn.send({type:'reject', reason:'遊戲已開始，請等下一局'}); return; }
+    conns[pid]=conn;
+    if(!state.players.find(p=>p.id===pid)) state.players.push({id:pid, name:msg.name});
+    broadcast();
+  } else if(msg.type==='pick'){
+    pick(pid, msg.num);
+  }
+}
+function startGame(){
+  if(state.players.length < 2){ alert('至少要 2 人才能開始'); return; }
+  const n = +$('sizeSelect').value;
+  const used = new Set(); state.boards = {};
+  for(const p of state.players){
+    let b, key;
+    do { b = shuffle(Array.from({length:n*n},(_,i)=>i+1)); key=b.join(','); } while(used.has(key));
+    used.add(key); state.boards[p.id] = b;
+  }
+  Object.assign(state, { phase:'playing', size:n, called:[], winners:[], turn:Math.floor(Math.random()*state.players.length) });
+  broadcast();
+}
+function pick(pid, num){
+  if(state.phase!=='playing') return;
+  if(state.players[state.turn]?.id !== pid) return;
+  if(state.called.some(c=>c.num===num) || num<1 || num>state.size*state.size) return;
+  state.called.push({num, by:pid});
+  const winners = state.players.filter(p => countLines(state.boards[p.id]).count >= state.size).map(p=>p.id);
+  if(winners.length){ state.phase='ended'; state.winners=winners; }
+  else state.turn = (state.turn+1) % state.players.length;
+  broadcast();
+}
+function broadcast(){
+  for(const c of Object.values(conns)) if(c.open) c.send({type:'state', state});
+  render();
+}
+
+/* ---------- 玩家 ---------- */
+function joinRoom(code){
+  const name = getName(); if(!name) return;
+  code = (code||'').trim().toUpperCase();
+  if(code.length!==6){ $('homeMsg').textContent='請輸入 6 碼房間代碼'; return; }
+  roomCode = code; isHost = false;
+  $('homeMsg').textContent = '連線中…';
+  peer = new Peer();
+  peer.on('open', id => {
+    myId = id;
+    hostConn = peer.connect(PREFIX + code, {reliable:true});
+    const timer = setTimeout(()=>{ $('homeMsg').textContent='找不到房間，請確認代碼'; }, 8000);
+    hostConn.on('open', () => { clearTimeout(timer); hostConn.send({type:'join', name}); });
+    hostConn.on('data', msg => {
+      if(msg.type==='state'){ state = msg.state; render(); }
+      else if(msg.type==='reject'){ $('homeMsg').textContent = msg.reason; show('home'); }
+    });
+    hostConn.on('close', () => { alert('與房主的連線中斷了'); location.href = location.pathname; });
+  });
+  peer.on('error', e => { $('homeMsg').textContent = e.type==='peer-unavailable' ? '找不到房間，請確認代碼' : '連線錯誤：'+e.type; });
+}
+function sendPick(num){
+  if(isHost) pick(myId, num); else hostConn.send({type:'pick', num});
+}
+
+/* ---------- 共用 ---------- */
+function countLines(board){
+  const n = Math.round(Math.sqrt(board.length));
+  const marked = new Set(state.called.map(c=>c.num));
+  const m = (r,c) => marked.has(board[r*n+c]);
+  const lines = [];
+  for(let r=0;r<n;r++){ const l=[]; let ok=true; for(let c=0;c<n;c++){ l.push(r*n+c); ok=ok&&m(r,c);} if(ok) lines.push(l); }
+  for(let c=0;c<n;c++){ const l=[]; let ok=true; for(let r=0;r<n;r++){ l.push(r*n+c); ok=ok&&m(r,c);} if(ok) lines.push(l); }
+  let d1=[],d2=[],ok1=true,ok2=true;
+  for(let i=0;i<n;i++){ d1.push(i*n+i); ok1=ok1&&m(i,i); d2.push(i*n+(n-1-i)); ok2=ok2&&m(i,n-1-i); }
+  if(ok1) lines.push(d1); if(ok2) lines.push(d2);
+  return { count:lines.length, cells:new Set(lines.flat()) };
+}
+function inviteUrl(){ return location.origin + location.pathname + '?room=' + roomCode; }
+function showLobby(){
+  show('lobby');
+  $('roomCode').textContent = roomCode;
+  const qr = qrcode(0,'M'); qr.addData(inviteUrl()); qr.make();
+  $('qr').innerHTML = qr.createImgTag(6, 0);
+  $('hostSettings').classList.toggle('hidden', !isHost);
+  $('waitMsg').classList.toggle('hidden', isHost);
+}
+function render(){
+  if(!state) return;
+  const nameOf = id => (state.players.find(p=>p.id===id)||{}).name || '?';
+  if(state.phase==='lobby'){
+    if($('lobby').classList.contains('hidden')) showLobby();
+    $('lobbyPlayers').innerHTML = state.players.map((p,i)=>`<li>${esc(p.name)}${p.id===myId?'（你）':''}<span class="badge">${i===0?'房主':'玩家'}</span></li>`).join('');
+    return;
+  }
+  show('game');
+  const n = state.size, board = state.boards[myId];
+  if(!board){ $('status').textContent='這局你沒有參加，請等下一局'; return; }
+  const calledBy = {}; state.called.forEach(c=>calledBy[c.num]=c.by);
+  const { count, cells } = countLines(board);
+  const myTurn = state.phase==='playing' && state.players[state.turn]?.id===myId;
+  const el = $('board'); el.style.gridTemplateColumns = `repeat(${n},1fr)`;
+  el.innerHTML = board.map((num,i)=>{
+    const by = calledBy[num];
+    const cls = ['cell', by? (by===myId?'me':'other') : '', cells.has(i)?'line':'', (!myTurn||by)?'disabled':''].join(' ');
+    return `<div class="${cls}" data-num="${num}">${num}</div>`;
+  }).join('');
+  $('lineInfo').textContent = `你的連線：${count} / ${n} 條`;
+  if(state.phase==='playing'){
+    $('status').textContent = myTurn ? '👉 輪到你選數字！' : `等待 ${nameOf(state.players[state.turn]?.id)} 選數字…`;
+    $('resultBox').classList.add('hidden');
+  } else {
+    $('status').textContent = '遊戲結束';
+    $('resultBox').classList.remove('hidden');
+    const iWin = state.winners.includes(myId);
+    const names = state.winners.map(nameOf).join('、');
+    $('resultText').innerHTML = iWin
+      ? `<span class="win">🏆 你贏了！${state.winners.length>1?'（同時連線：'+esc(names)+'）':''}</span>`
+      : `<span class="lose">😢 你輸了</span><div class="muted" style="font-size:16px;margin-top:6px">贏家：${esc(names)}</div>`;
+    $('againBtn').classList.toggle('hidden', !isHost);
+  }
+  $('gamePlayers').innerHTML = state.players.map((p,i)=>{
+    const c = state.boards[p.id] ? countLines(state.boards[p.id]).count : 0;
+    const t = state.phase==='playing' && i===state.turn;
+    const w = state.winners.includes(p.id);
+    return `<li class="${t?'turn':''}">${esc(p.name)}${p.id===myId?'（你）':''}${w?' 🏆':''}<span class="badge">${c} 條</span></li>`;
+  }).join('');
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+$('board').addEventListener('click', e => {
+  const c = e.target.closest('.cell'); if(!c || c.classList.contains('disabled')) return;
+  sendPick(+c.dataset.num);
+});
+$('createBtn').onclick = createRoom;
+$('joinBtn').onclick = () => joinRoom($('codeInput').value);
+$('startBtn').onclick = startGame;
+$('againBtn').onclick = () => { state.phase='lobby'; state.called=[]; state.winners=[]; state.boards={}; broadcast(); };
+$('copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(inviteUrl()); $('copyBtn').textContent='已複製！'; } catch { prompt('複製這個連結', inviteUrl()); } };
+
+// 掃 QR 進來：自動帶入房間代碼
+const qRoom = new URLSearchParams(location.search).get('room');
+if(qRoom){ $('codeInput').value = qRoom.toUpperCase(); $('createBtn').classList.add('hidden');
+  $('homeMsg').textContent = '輸入暱稱後按「加入房間」';
+  if(myName) joinRoom(qRoom); }
+</script>
+</body>
+</html>
