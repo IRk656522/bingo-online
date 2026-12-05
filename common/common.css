@@ -1,5 +1,6 @@
 :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --me:#22c55e; --other:#f97316; --accent:#6366f1; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html { touch-action:manipulation; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
 body { margin:0; font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; justify-content:center; }
 .wrap { width:100%; max-width:560px; padding:16px; }
 .topnav a { color:var(--muted); text-decoration:none; font-size:14px; }
