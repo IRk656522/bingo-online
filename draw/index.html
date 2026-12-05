@@ -3,9 +3,9 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=17"><script src="../common/common.js?v=17"></script>
+<link rel="stylesheet" href="../common/common.css?v=18"><script src="../common/common.js?v=18"></script>
 <style>
-.cv { width:100%; aspect-ratio:1; background:#fff; border-radius:12px; touch-action:none; display:block; }
+.cv { width:100%; aspect-ratio:1; background:#fff; border-radius:12px; touch-action:none; display:block; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overscroll-behavior:contain; }
 .tools { display:flex; gap:6px; margin-top:8px; align-items:center; flex-wrap:wrap; }
 .tools .c { width:32px; height:32px; border-radius:50%; border:3px solid #334155; cursor:pointer; }
 .tools .c.on { border-color:#fff; } .tools button { width:auto; margin:0; padding:8px 12px; font-size:14px; }
@@ -78,35 +78,49 @@ startApp({ id:'draw', title:'你畫我猜', icon:'🎨', minPlayers:2, maxPlayer
   },
   tag:(s,p)=> s.score ? `${s.score[p.id]} 分${s.stage==='draw'&&s.players[s.turn]?.id===p.id?'・🎨':''}${s.right?.includes(p.id)?'・✅':''}` : '',
   render({state:s, mine, myId, myTurn, send, area, nameOf}){
-    if(!s.round){ area.innerHTML=`<div class="center" style="padding:30px 0">${myTurn?'<button id="bg">🎨 開始</button>':'等待開始…'}</div>`; area.querySelector('#bg')?.addEventListener('click',()=>send({t:'begin'})); return myTurn?'準備好了嗎？':null; }
+    if(!s.round){ area._key=null; area.innerHTML=`<div class="center" style="padding:30px 0">${myTurn?'<button id="bg">🎨 開始</button>':'等待開始…'}</div>`; area.querySelector('#bg')?.addEventListener('click',()=>send({t:'begin'})); return myTurn?'準備好了嗎？':null; }
     const drawer=s.players[s.turn].id, amDrawer=drawer===myId && s.stage==='draw', guessed=s.right.includes(myId);
-    const keep=area.querySelector('#gIn')?.value||'';
-    if(area._r!==s.round){ area._r=s.round; area._col='#111'; area._w=10; }
-    const hint = s.reveal ? `<span class="hint me">${esc(s.reveal)}</span>` : amDrawer ? `<span class="hint me">題目：${esc(mine?.word||'')}</span>` : `<span class="hint">${'＿'.repeat(s.len)}</span><span class="muted">（${s.len} 個字）</span>`;
-    area.innerHTML=`<div class="top"><div>${hint}</div><div class="timer" id="tm"></div></div>
-      <canvas class="cv" width="1000" height="1000"></canvas>
-      ${amDrawer?`<div class="tools">${COLS.map(c=>`<div class="c ${c===area._col?'on':''}" data-c="${c}" style="background:${c}"></div>`).join('')}<button class="secondary" data-w="6">細</button><button class="secondary" data-w="14">粗</button><button class="secondary" id="clr">🗑 清除</button></div>`:''}
-      ${s.stage==='show'?`<div class="ans">${esc(s.msg||'')} 答案是 <b>${esc(s.reveal)}</b></div>`:''}
-      ${!amDrawer && s.stage==='draw' && s.phase==='playing' ? (guessed?'<div class="center" style="color:#4ade80;margin-top:8px">✅ 你猜對了！</div>':`<div class="row"><input id="gIn" maxlength="20" placeholder="輸入答案"><button id="gBtn">猜</button></div>`) : ''}
-      <ul class="chat">${s.chat.slice(-30).reverse().map(m=>m.ok?`<li class="ok">✅ ${esc(nameOf(m.pid))} 猜對了！+${m.pts}</li>`:`<li><span class="muted">${esc(nameOf(m.pid))}：</span>${esc(m.text)}</li>`).join('')}</ul>`;
-    const cv=area.querySelector('canvas'), g=cv.getContext('2d'); g.lineCap='round'; g.lineJoin='round';
-    const paint=st=>{ g.strokeStyle=st.c; g.lineWidth=st.w; g.beginPath(); g.moveTo(st.p[0],st.p[1]); for(let i=2;i<st.p.length;i+=2) g.lineTo(st.p[i],st.p[i+1]); if(st.p.length===2) g.lineTo(st.p[0]+0.1,st.p[1]); g.stroke(); };
-    s.strokes.forEach(paint);
-    clearInterval(area._ti); const tm=area.querySelector('#tm'); const tick=()=>{ const left=Math.max(0,Math.ceil((s.endsAt-Date.now())/1000)); tm.textContent= s.stage==='draw' ? '⏱ '+left : ''; }; tick(); area._ti=setInterval(tick,500);
-    if(amDrawer){
-      area.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{ area._col=e.dataset.c; area.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===e)); });
-      area.querySelectorAll('[data-w]').forEach(e=>e.onclick=()=>{ area._w=+e.dataset.w; });
-      area.querySelector('#clr').onclick=()=>send({t:'clear'});
-      let cur=null, last=0; const pt=e=>{ const r=cv.getBoundingClientRect(); return [Math.round((e.clientX-r.left)/r.width*1000), Math.round((e.clientY-r.top)/r.height*1000)]; };
-      const flush=(end)=>{ if(cur && cur.p.length>=2){ send({t:'stroke', c:cur.c, w:cur.w, p:cur.p}); const lx=cur.p.slice(-2); cur= end?null:{c:cur.c,w:cur.w,p:lx}; } };
-      cv.onpointerdown=e=>{ e.preventDefault(); cv.setPointerCapture(e.pointerId); cur={c:area._col, w:area._col==='#fff'?30:area._w, p:pt(e)}; last=Date.now(); };
-      cv.onpointermove=e=>{ if(!cur) return; const [x,y]=pt(e); const n=cur.p.length; g.strokeStyle=cur.c; g.lineWidth=cur.w; g.beginPath(); g.moveTo(cur.p[n-2],cur.p[n-1]); g.lineTo(x,y); g.stroke(); cur.p.push(x,y);
-        if(Date.now()-last>350 || cur.p.length>380){ last=Date.now(); flush(false); } };
-      cv.onpointerup=cv.onpointercancel=()=>flush(true);
+    area._s=s; area._send=send;
+    // 畫布只在換回合／換階段時重建，其他時候只更新內容（不然正在畫的筆畫會斷掉）
+    const key=[s.round,s.stage,amDrawer,guessed,s.phase].join('|');
+    if(area._key!==key){
+      const keep=area.querySelector('#gIn')?.value||'';
+      area._key=key; area._cur=null; if(area._r!==s.round){ area._r=s.round; area._col='#111'; area._w=10; }
+      area.innerHTML=`<div class="top"><div id="hint"></div><div class="timer" id="tm"></div></div>
+        <canvas class="cv" width="1000" height="1000"></canvas>
+        ${amDrawer?`<div class="tools">${COLS.map(c=>`<div class="c ${c===area._col?'on':''}" data-c="${c}" style="background:${c}"></div>`).join('')}<button class="secondary" data-w="6">細</button><button class="secondary" data-w="14">粗</button><button class="secondary" id="clr">🗑 清除</button></div>`:''}
+        <div id="ans"></div>
+        ${!amDrawer && s.stage==='draw' && s.phase==='playing' ? (guessed?'<div class="center" style="color:#4ade80;margin-top:8px">✅ 你猜對了！</div>':`<div class="row"><input id="gIn" maxlength="20" placeholder="輸入答案" autocomplete="off"><button id="gBtn">猜</button></div>`) : ''}
+        <ul class="chat"></ul>`;
+      const cv=area.querySelector('canvas');
+      if(amDrawer){
+        area.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{ area._col=e.dataset.c; area.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===e)); });
+        area.querySelectorAll('[data-w]').forEach(e=>e.onclick=()=>{ area._w=+e.dataset.w; });
+        area.querySelector('#clr').onclick=()=>area._send({t:'clear'});
+        let last=0; const pt=e=>{ const r=cv.getBoundingClientRect(); return [Math.round((e.clientX-r.left)/r.width*1000), Math.round((e.clientY-r.top)/r.height*1000)]; };
+        const flush=end=>{ const c=area._cur; if(c && c.p.length>=4){ area._send({t:'stroke', c:c.c, w:c.w, p:c.p.slice()}); } if(c) area._cur= end?null:{c:c.c,w:c.w,p:c.p.slice(-2)}; };
+        cv.addEventListener('pointerdown',e=>{ e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+          const [x,y]=pt(e); area._cur={c:area._col, w:area._col==='#fff'?30:area._w, p:[x,y,x,y]}; last=Date.now(); area._paint(); });
+        cv.addEventListener('pointermove',e=>{ const c=area._cur; if(!c) return; e.preventDefault();
+          const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e]; for(const ev of evs){ const [x,y]=pt(ev); c.p.push(x,y); }
+          area._paint(); if(Date.now()-last>300 || c.p.length>380){ last=Date.now(); flush(false); } });
+        ['pointerup','pointercancel','pointerleave'].forEach(t=>cv.addEventListener(t,()=>flush(true)));
+        cv.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+      }
+      const inp=area.querySelector('#gIn');
+      if(inp){ inp.value=keep; const go=()=>{ const t=inp.value.trim(); if(t){ inp.value=''; area._send({t:'guess', text:t}); } };
+        area.querySelector('#gBtn').onclick=go; inp.onkeydown=e=>{ if(e.key==='Enter') go(); }; }
+      clearInterval(area._ti); const tm=area.querySelector('#tm'); area._ti=setInterval(()=>{ const st=area._s; tm.textContent= st.stage==='draw'&&st.phase==='playing' ? '⏱ '+Math.max(0,Math.ceil((st.endsAt-Date.now())/1000)) : ''; },500);
+      const g=cv.getContext('2d');
+      area._paint=()=>{ const st=area._s; g.clearRect(0,0,1000,1000); g.lineCap='round'; g.lineJoin='round';
+        const line=k=>{ g.strokeStyle=k.c; g.lineWidth=k.w; g.beginPath(); g.moveTo(k.p[0],k.p[1]); for(let i=2;i<k.p.length;i+=2) g.lineTo(k.p[i],k.p[i+1]); if(k.p.length===2) g.lineTo(k.p[0]+0.1,k.p[1]); g.stroke(); };
+        st.strokes.forEach(line); if(area._cur) line(area._cur); };
     }
-    const inp=area.querySelector('#gIn');
-    if(inp){ inp.value=keep; const go=()=>{ const t=inp.value.trim(); if(t){ inp.value=''; send({t:'guess', text:t}); } };
-      area.querySelector('#gBtn').onclick=go; inp.onkeydown=e=>{ if(e.key==='Enter') go(); }; }
+    // 每次更新：重畫畫布、提示、聊天
+    area._paint();
+    area.querySelector('#hint').innerHTML = s.reveal ? `<span class="hint me">${esc(s.reveal)}</span>` : amDrawer ? `<span class="hint me">題目：${esc(mine?.word||'')}</span>` : `<span class="hint">${'＿'.repeat(s.len)}</span><span class="muted">（${s.len} 個字）</span>`;
+    area.querySelector('#ans').innerHTML = s.stage==='show' ? `<div class="ans">${esc(s.msg||'')} 答案是 <b>${esc(s.reveal)}</b></div>` : '';
+    area.querySelector('.chat').innerHTML = s.chat.slice(-30).reverse().map(m=>m.ok?`<li class="ok">✅ ${esc(nameOf(m.pid))} 猜對了！+${m.pts}</li>`:`<li><span class="muted">${esc(nameOf(m.pid))}：</span>${esc(m.text)}</li>`).join('');
     if(s.phase==='playing') return s.stage==='show' ? '下一位畫家準備中…' : amDrawer ? '🎨 換你畫！' : `${esc(nameOf(drawer))} 正在畫…`;
   }
 });
