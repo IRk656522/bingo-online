@@ -90,7 +90,7 @@ startApp({ id:'bigtwo', title:'大老二', icon:'🃏', minPlayers:2, maxPlayers
     const canPlay=myTurn && info && !err;
     area.innerHTML=`<div class="table">${t?`<div class="cards">${t.cards.map(cardHtml).join('')}</div><div class="who">${esc(nameOf(t.by))}・${t.info.name}</div>`:`<div class="who">${s.phase==='playing'?(myTurn?'你可以出任何牌型':'等待出牌…'):''}</div>`}</div>
       ${s.phase==='playing'?`<div class="hand">${hand.map(c=>cardHtml(c).replace('class="pc','class="pc'+(sel.includes(c)?' sel':''))).join('')}</div>
-      <div class="err">${myTurn?(err || (info?'✔ '+info.name:'')):''}</div>
+      X
       <div class="acts"><button class="secondary" id="clr" ${sel.length?'':'disabled'}>重選</button><button class="secondary" id="pass" ${myTurn&&t?'':'disabled'}>過</button><button id="play" ${canPlay?'':'disabled'}>出牌</button></div>`:''}
       ${s.hands?`<div style="margin-top:10px">${s.players.filter(p=>s.hands[p.id].length).map(p=>`<div class="muted">${esc(p.name)}</div><div class="hand" style="justify-content:flex-start">${s.hands[p.id].map(cardHtml).join('')}</div>`).join('')}</div>`:''}`;
     area.querySelectorAll('.hand .pc').forEach(e=>e.onclick=()=>{ if(s.phase!=='playing') return; const c=+e.dataset.c; area._sel=sel.includes(c)?sel.filter(x=>x!==c):[...sel,c]; draw(); });
