@@ -40,6 +40,27 @@
   .result { font-size:26px; font-weight:800; text-align:center; padding:12px 0 4px; }
   .win { color:#facc15; } .lose { color:#f87171; }
   .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .boardWrap { position:relative; }
+  #lineSvg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
+  #lineSvg line { stroke:#facc15; stroke-width:7; stroke-linecap:round; opacity:.9; filter:drop-shadow(0 0 4px #000); stroke-dasharray:2000; stroke-dashoffset:2000; animation:draw .5s ease-out forwards; }
+  #lineSvg line.old { animation:none; stroke-dashoffset:0; }
+  @keyframes draw { to { stroke-dashoffset:0; } }
+  #fx { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; flex-direction:column; background:rgba(0,0,0,.55); }
+  #fx canvas { position:absolute; inset:0; width:100%; height:100%; }
+  .bigText { position:relative; font-size:min(28vw,180px); font-weight:900; letter-spacing:8px; opacity:0; transform:scale(.2); }
+  .bigText.show { animation:pop .6s cubic-bezier(.2,1.6,.4,1) forwards; }
+  .bigText.win { color:#facc15; text-shadow:0 0 30px #f97316, 0 6px 0 #b91c1c; }
+  .bigText.lose { color:#f87171; text-shadow:0 0 30px #000, 0 6px 0 #450a0a; }
+  @keyframes pop { to { opacity:1; transform:scale(1); } }
+  .bomb { position:absolute; font-size:min(55vw,320px); animation:shake .12s infinite; }
+  .bomb.boom { animation:boom .35s forwards; }
+  @keyframes shake { 0%{transform:translate(0,0) rotate(-4deg) scale(1)} 50%{transform:translate(4px,-3px) rotate(4deg) scale(1.06)} 100%{transform:translate(-3px,2px) rotate(-3deg) scale(1)} }
+  @keyframes boom { to { transform:scale(3); opacity:0; } }
+  .flash { position:absolute; inset:0; background:#fff; animation:flash .5s forwards; }
+  @keyframes flash { from{opacity:1} to{opacity:0} }
+  .shakeScreen { animation:scr .5s; }
+  @keyframes scr { 0%,100%{transform:none} 20%{transform:translate(-14px,8px)} 40%{transform:translate(12px,-10px)} 60%{transform:translate(-8px,6px)} 80%{transform:translate(6px,-4px)} }
+  .tapHint { position:relative; color:#fff; opacity:.7; margin-top:20px; font-size:16px; }
 </style>
 </head>
 <body>
@@ -86,7 +107,7 @@
         <span><span class="dot" style="background:var(--other)"></span>別人選的</span>
         <span><span class="dot" style="background:#facc15"></span>連線</span>
       </div>
-      <div class="board" id="board"></div>
+      <div class="boardWrap"><div class="board" id="board"></div><svg id="lineSvg"></svg></div>
       <div class="center muted" id="lineInfo"></div>
       <div id="resultBox" class="hidden">
         <div class="result" id="resultText"></div>
@@ -100,6 +121,7 @@
   </div>
 </div>
 
+<div id="fx" class="hidden"></div>
 <script>
 const PREFIX = 'bingo-tw-room-';
 const $ = id => document.getElementById(id);
@@ -217,7 +239,7 @@ function countLines(board){
   let d1=[],d2=[],ok1=true,ok2=true;
   for(let i=0;i<n;i++){ d1.push(i*n+i); ok1=ok1&&m(i,i); d2.push(i*n+(n-1-i)); ok2=ok2&&m(i,n-1-i); }
   if(ok1) lines.push(d1); if(ok2) lines.push(d2);
-  return { count:lines.length, cells:new Set(lines.flat()) };
+  return { count:lines.length, cells:new Set(lines.flat()), lines };
 }
 function inviteUrl(){ return location.origin + location.pathname + '?room=' + roomCode; }
 function showLobby(){
@@ -232,6 +254,7 @@ function render(){
   if(!state) return;
   const nameOf = id => (state.players.find(p=>p.id===id)||{}).name || '?';
   if(state.phase==='lobby'){
+    if(fxStop) fxStop();
     if($('lobby').classList.contains('hidden')) showLobby();
     $('lobbyPlayers').innerHTML = state.players.map((p,i)=>`<li>${esc(p.name)}${p.id===myId?'（你）':''}<span class="badge">${i===0?'房主':'玩家'}</span></li>`).join('');
     return;
@@ -240,7 +263,7 @@ function render(){
   const n = state.size, board = state.boards[myId];
   if(!board){ $('status').textContent='這局你沒有參加，請等下一局'; return; }
   const calledBy = {}; state.called.forEach(c=>calledBy[c.num]=c.by);
-  const { count, cells } = countLines(board);
+  const { count, cells, lines } = countLines(board);
   const myTurn = state.phase==='playing' && state.players[state.turn]?.id===myId;
   const el = $('board'); el.style.gridTemplateColumns = `repeat(${n},1fr)`;
   el.innerHTML = board.map((num,i)=>{
@@ -249,7 +272,9 @@ function render(){
     return `<div class="${cls}" data-num="${num}">${num}</div>`;
   }).join('');
   $('lineInfo').textContent = `你的連線：${count} / ${n} 條`;
+  drawLines(lines);
   if(state.phase==='playing'){
+    fxShownFor = null;
     $('status').textContent = myTurn ? '👉 輪到你選數字！' : `等待 ${nameOf(state.players[state.turn]?.id)} 選數字…`;
     $('resultBox').classList.add('hidden');
   } else {
@@ -261,6 +286,8 @@ function render(){
       ? `<span class="win">🏆 你贏了！${state.winners.length>1?'（同時連線：'+esc(names)+'）':''}</span>`
       : `<span class="lose">😢 你輸了</span><div class="muted" style="font-size:16px;margin-top:6px">贏家：${esc(names)}</div>`;
     $('againBtn').classList.toggle('hidden', !isHost);
+    const key = state.called.length + '|' + state.winners.join();
+    if(fxShownFor !== key){ fxShownFor = key; iWin ? celebrate() : explode(); }
   }
   $('gamePlayers').innerHTML = state.players.map((p,i)=>{
     const c = state.boards[p.id] ? countLines(state.boards[p.id]).count : 0;
@@ -269,16 +296,84 @@ function render(){
     return `<li class="${t?'turn':''}">${esc(p.name)}${p.id===myId?'（你）':''}${w?' 🏆':''}<span class="badge">${c} 條</span></li>`;
   }).join('');
 }
+let drawnLines = new Set(), fxShownFor = null;
+function drawLines(lines){
+  const svg = $('lineSvg'), cellsEl = $('board').children;
+  if(!lines.length) drawnLines = new Set();
+  svg.innerHTML = lines.map(l=>{
+    const a = cellsEl[l[0]], b = cellsEl[l[l.length-1]];
+    const k = l.join('-'), cls = drawnLines.has(k) ? 'old' : '';
+    drawnLines.add(k);
+    const x1=a.offsetLeft+a.offsetWidth/2, y1=a.offsetTop+a.offsetHeight/2, x2=b.offsetLeft+b.offsetWidth/2, y2=b.offsetTop+b.offsetHeight/2;
+    const dx=(x2-x1)*.06, dy=(y2-y1)*.06;
+    return `<line class="${cls}" x1="${x1-dx}" y1="${y1-dy}" x2="${x2+dx}" y2="${y2+dy}"/>`;
+  }).join('');
+}
+
+/* ---------- 特效 ---------- */
+let fxStop = null;
+function openFx(html){
+  const fx = $('fx'); fx.innerHTML = '<canvas></canvas>' + html + '<div class="tapHint">點一下關閉</div>';
+  fx.classList.remove('hidden');
+  const cv = fx.querySelector('canvas'); cv.width = innerWidth*devicePixelRatio; cv.height = innerHeight*devicePixelRatio;
+  const ctx = cv.getContext('2d'); ctx.scale(devicePixelRatio, devicePixelRatio);
+  const parts = []; let run = true;
+  (function loop(){
+    if(!run) return;
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    for(let i=parts.length-1;i>=0;i--){ const p=parts[i];
+      p.vy+=p.g; p.vx*=.985; p.vy*=.985; p.x+=p.vx; p.y+=p.vy; p.life--;
+      if(p.life<=0){ parts.splice(i,1); continue; }
+      ctx.globalAlpha=Math.min(1,p.life/30); ctx.fillStyle=p.c;
+      if(p.t){ ctx.font=p.s+'px serif'; ctx.fillText(p.t,p.x,p.y); } else { ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,7); ctx.fill(); } }
+    ctx.globalAlpha=1; requestAnimationFrame(loop);
+  })();
+  fxStop = () => { run=false; fx.classList.add('hidden'); fx.innerHTML=''; };
+  fx.onclick = () => fxStop();
+  return parts;
+}
+function burst(parts, x, y, colors, n=70, speed=7, size=3){
+  for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2, v=Math.random()*speed;
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g:.08,life:60+Math.random()*50,s:size*(.5+Math.random()),c:colors[Math.floor(Math.random()*colors.length)]}); }
+}
+function celebrate(){
+  const parts = openFx('<div class="bigText win">獲勝</div>');
+  setTimeout(()=>$('fx').querySelector('.bigText')?.classList.add('show'), 200);
+  const W=innerWidth, H=innerHeight, cols=['#ef4444','#facc15','#f97316','#fde047','#fff','#22c55e','#60a5fa'];
+  let t=0; const iv = setInterval(()=>{
+    if($('fx').classList.contains('hidden') || t++>40){ clearInterval(iv); return; }
+    // 煙火
+    burst(parts, W*(.1+Math.random()*.8), H*(.1+Math.random()*.45), cols, 80, 7, 3);
+    // 鞭炮：從下方噴出 🧨 與火花
+    for(let k=0;k<2;k++){ const x=Math.random()*W;
+      parts.push({x,y:H+20,vx:(Math.random()-.5)*4,vy:-(10+Math.random()*6),g:.25,life:90,s:34,t:'🧨',c:'#fff'});
+      burst(parts, x, H-10, ['#facc15','#fff','#ef4444'], 25, 5, 2); }
+  }, 250);
+}
+function explode(){
+  const parts = openFx('<div class="bomb">💣</div><div class="bigText lose">失敗</div>');
+  const W=innerWidth, H=innerHeight;
+  setTimeout(()=>{
+    const fx=$('fx'); fx.querySelector('.bomb')?.classList.add('boom');
+    fx.insertAdjacentHTML('beforeend','<div class="flash"></div>');
+    document.body.classList.add('shakeScreen'); setTimeout(()=>document.body.classList.remove('shakeScreen'),600);
+    burst(parts, W/2, H/2, ['#f97316','#ef4444','#facc15','#fff','#57534e','#292524'], 220, 16, 6);
+    for(let i=0;i<14;i++){ const a=Math.random()*7; parts.push({x:W/2,y:H/2,vx:Math.cos(a)*9,vy:Math.sin(a)*9,g:.15,life:80,s:40,t:'💥',c:'#fff'}); }
+    setTimeout(()=>fx.querySelector('.bigText')?.classList.add('show'), 350);
+  }, 1300);
+}
+
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 $('board').addEventListener('click', e => {
   const c = e.target.closest('.cell'); if(!c || c.classList.contains('disabled')) return;
   sendPick(+c.dataset.num);
 });
+addEventListener('resize', () => { if(state && state.phase!=='lobby') render(); });
 $('createBtn').onclick = createRoom;
 $('joinBtn').onclick = () => joinRoom($('codeInput').value);
 $('startBtn').onclick = startGame;
-$('againBtn').onclick = () => { state.phase='lobby'; state.called=[]; state.winners=[]; state.boards={}; broadcast(); };
+$('againBtn').onclick = () => { fxStop?.(); state.phase='lobby'; state.called=[]; state.winners=[]; state.boards={}; broadcast(); };
 $('copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(inviteUrl()); $('copyBtn').textContent='已複製！'; } catch { prompt('複製這個連結', inviteUrl()); } };
 
 // 掃 QR 進來：自動帶入房間代碼
