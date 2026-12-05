@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=8"><script src="../common/common.js?v=8"></script>
+<style>
+.ob { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; background:#14532d; padding:6px; border-radius:10px; width:min(100%,480px); margin:0 auto; }
+.ob .c { aspect-ratio:1; background:#15803d; border-radius:4px; position:relative; cursor:pointer; }
+.ob .s { position:absolute; inset:9%; border-radius:50%; transition:background .3s; box-shadow:1px 2px 3px rgba(0,0,0,.5); }
+.ob .s.b { background:radial-gradient(circle at 35% 30%, #555, #000 70%); }
+.ob .s.w { background:radial-gradient(circle at 35% 30%, #fff, #cfcfcf 75%); }
+.ob .s.last { outline:3px solid #ef4444; }
+.ob .hint::after { content:''; position:absolute; inset:38%; border-radius:50%; background:rgba(255,255,255,.35); }
+.score { display:flex; justify-content:center; gap:30px; font-size:22px; font-weight:800; margin-bottom:10px; }
+</style></head><body><script>
+const N=8, DIRS=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const flipsOf=(b,i,p)=>{ if(b[i]) return []; const r=i>>3, c=i&7, out=[];
+  for(const [dr,dc] of DIRS){ const line=[]; let rr=r+dr, cc=c+dc;
+    while(rr>=0&&rr<N&&cc>=0&&cc<N&&b[rr*N+cc] && b[rr*N+cc]!==p){ line.push(rr*N+cc); rr+=dr; cc+=dc; }
+    if(line.length && rr>=0&&rr<N&&cc>=0&&cc<N&&b[rr*N+cc]===p) out.push(...line); }
+  return out; };
+const movesOf=(b,p)=>{ const m=[]; for(let i=0;i<64;i++){ if(!b[i] && flipsOf(b,i,p).length) m.push(i); } return m; };
+const W=[100,-20,10,5,5,10,-20,100,-20,-50,-2,-2,-2,-2,-50,-20,10,-2,1,1,1,1,-2,10,5,-2,1,0,0,1,-2,5,5,-2,1,0,0,1,-2,5,10,-2,1,1,1,1,-2,10,-20,-50,-2,-2,-2,-2,-50,-20,100,-20,10,5,5,10,-20,100];
+startApp({ id:'othello', title:'黑白棋', icon:'⚪', minPlayers:2, maxPlayers:2,
+  rule:'黑棋先下。下的位置要能「夾住」對方的棋子（直、橫、斜都可以），被夾住的會全部翻成你的顏色。沒有地方可下就自動跳過，雙方都不能下時遊戲結束，棋子多的人贏。灰色小點是你可以下的位置。',
+  init(players, _, s){ const b=Array(64).fill(null), f=players[s.turn].id, o=players[1-s.turn].id;
+    b[27]=o; b[36]=o; b[28]=f; b[35]=f; return { board:b, moves:0, last:-1, color:{[f]:'b',[o]:'w'}, note:'' }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid) return; const fl=flipsOf(s.board,a.i,pid); if(!fl.length) return;
+    s.board[a.i]=pid; fl.forEach(i=>s.board[i]=pid); s.moves++; s.last=a.i; s.note='';
+    const opp=s.players[1-s.turn].id;
+    if(movesOf(s.board,opp).length) s.turn=1-s.turn;
+    else if(!movesOf(s.board,pid).length){ // 雙方都不能下
+      const cnt=id=>s.board.filter(x=>x===id).length, A=cnt(pid), B=cnt(opp);
+      s.phase='ended'; if(A===B) s.draw=true; else s.winners=[A>B?pid:opp];
+    } else s.note=`${s.players.find(p=>p.id===opp).name} 沒地方下，跳過一次`;
+  },
+  ai(s, me, lv){
+    const b=s.board, opp=s.players.find(p=>p.id!==me).id, ms=movesOf(b,me), rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(lv===0) return {i:rnd(ms)};
+    const evalB=(bb)=>{ let v=0; for(let i=0;i<64;i++){ if(bb[i]===me) v+=W[i]; else if(bb[i]===opp) v-=W[i]; } return v + 3*(movesOf(bb,me).length-movesOf(bb,opp).length); };
+    const play=(bb,i,p)=>{ const n=bb.slice(); n[i]=p; flipsOf(bb,i,p).forEach(k=>n[k]=p); return n; };
+    if(lv===1) return {i: ms.map(i=>({i,v:W[i]+flipsOf(b,i,me).length*2+Math.random()*8})).sort((x,y)=>y.v-x.v)[0].i};
+    const ab=(bb,d,al,be,maxi)=>{ const p=maxi?me:opp, m=movesOf(bb,p);
+      if(d===0) return evalB(bb);
+      if(!m.length){ if(!movesOf(bb,maxi?opp:me).length){ const diff=bb.filter(x=>x===me).length-bb.filter(x=>x===opp).length; return diff*1000; } return ab(bb,d-1,al,be,!maxi); }
+      if(maxi){ let v=-1e9; for(const i of m){ v=Math.max(v,ab(play(bb,i,p),d-1,al,be,false)); al=Math.max(al,v); if(al>=be) break; } return v; }
+      let v=1e9; for(const i of m){ v=Math.min(v,ab(play(bb,i,p),d-1,al,be,true)); be=Math.min(be,v); if(al>=be) break; } return v; };
+    let best=ms[0], bv=-1e10; for(const i of ms){ const v=ab(play(b,i,me),3,-1e9,1e9,false)+Math.random(); if(v>bv){ bv=v; best=i; } }
+    return {i:best};
+  },
+  tag:(s,p)=> s.color ? (s.color[p.id]==='b'?'⚫':'⚪')+' '+s.board.filter(x=>x===p.id).length : '',
+  endNote:s=>{ const ids=Object.keys(s.color); return `<div class="muted" style="font-size:18px">⚫ ${s.board.filter(x=>x===ids.find(i=>s.color[i]==='b')).length} : ${s.board.filter(x=>x===ids.find(i=>s.color[i]==='w')).length} ⚪</div>`; },
+  render({state:s, myId, myTurn, send, area}){
+    const hints = myTurn ? new Set(movesOf(s.board,myId)) : new Set();
+    const ids=Object.keys(s.color), cnt=c=>s.board.filter(x=>x && s.color[x]===c).length;
+    area.innerHTML=`<div class="score"><span>⚫ ${cnt('b')}</span><span>⚪ ${cnt('w')}</span></div><div class="ob">${s.board.map((pid,i)=>
+      `<div class="c ${hints.has(i)?'hint':''}" data-i="${i}">${pid?`<div class="s ${s.color[pid]} ${i===s.last?'last':''}"></div>`:''}</div>`).join('')}</div>${s.note?`<div class="center muted" style="margin-top:8px">${esc(s.note)}</div>`:''}`;
+    area.querySelectorAll('.c').forEach(c=>c.onclick=()=>{ if(hints.has(+c.dataset.i)) send({i:+c.dataset.i}); });
+    if(s.phase==='playing') return myTurn ? `👉 輪到你（${s.color[myId]==='b'?'⚫ 黑':'⚪ 白'}）` : null;
+  }
+});
+</script></body></html>

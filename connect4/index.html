@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=8"><script src="../common/common.js?v=8"></script>
+<style>
+.c4 { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; background:#1d4ed8; padding:8px; border-radius:14px; width:min(100%,480px); margin:0 auto; }
+.c4 .c { aspect-ratio:1; border-radius:50%; background:#0f172a; cursor:pointer; box-shadow:inset 0 3px 5px rgba(0,0,0,.6); }
+.c4 .c.r { background:radial-gradient(circle at 35% 30%, #fca5a5, #dc2626 65%); }
+.c4 .c.y { background:radial-gradient(circle at 35% 30%, #fef08a, #eab308 65%); }
+.c4 .c.drop { animation:drop .35s ease-in; }
+@keyframes drop { from { transform:translateY(-300%); } }
+.c4 .c.last { outline:3px solid #fff; }
+.arrows { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; padding:0 8px; width:min(100%,480px); margin:0 auto 4px; }
+.arrows button { margin:0; padding:6px 0; font-size:16px; }
+</style></head><body><script>
+const C=7, R=6;
+const dropRow=(b,c)=>{ for(let r=R-1;r>=0;r--) if(!b[r*C+c]) return r; return -1; };
+const winLine=(b,i)=>{ const p=b[i], r=Math.floor(i/C), c=i%C, at=(r,c)=>r>=0&&r<R&&c>=0&&c<C&&b[r*C+c]===p;
+  for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){ let a=0,z=0; while(at(r-(a+1)*dr,c-(a+1)*dc)) a++; while(at(r+(z+1)*dr,c+(z+1)*dc)) z++;
+    if(a+z+1>=4) return [(r-a*dr)*C+(c-a*dc),(r+z*dr)*C+(c+z*dc)]; } return null; };
+startApp({ id:'c4', title:'四子棋', icon:'🔴', minPlayers:2, maxPlayers:2,
+  rule:'點一個直行，棋子就會掉到那一行最下面的空位。先把自己的四顆連成一直線（橫、直、斜）就贏，全部下滿算平手。',
+  init(players, _, s){ const f=players[s.turn].id, o=players[1-s.turn].id; return { board:Array(C*R).fill(null), moves:0, last:-1, color:{[f]:'r',[o]:'y'} }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid) return; const r=dropRow(s.board,a.c); if(r<0) return;
+    const i=r*C+a.c; s.board[i]=pid; s.moves++; s.last=i;
+    const w=winLine(s.board,i); if(w){ s.phase='ended'; s.winners=[pid]; s.winLine=w; return; }
+    if(s.moves>=C*R){ s.phase='ended'; s.draw=true; return; }
+    s.turn=1-s.turn;
+  },
+  ai(s, me, lv){
+    const b=s.board.slice(), opp=s.players.find(p=>p.id!==me).id, cols=[...Array(C).keys()].filter(c=>dropRow(b,c)>=0), rnd=a=>a[Math.floor(Math.random()*a.length)];
+    const winsAt=(bb,p)=>cols.find(c=>{ const r=dropRow(bb,c); if(r<0) return false; bb[r*C+c]=p; const w=winLine(bb,r*C+c); bb[r*C+c]=null; return !!w; });
+    const wn=winsAt(b,me), bl=winsAt(b,opp);
+    if(lv===0){ if(wn!==undefined && Math.random()<.5) return {c:wn}; return {c:rnd(cols)}; }
+    if(wn!==undefined) return {c:wn}; if(bl!==undefined) return {c:bl};
+    if(lv===1){ const safe=cols.filter(c=>{ const r=dropRow(b,c); b[r*C+c]=me; const bad=winsAt(b,opp)!==undefined; b[r*C+c]=null; return !bad; });
+      const pool=safe.length?safe:cols; return {c: pool.sort((x,y)=>Math.abs(x-3)-Math.abs(y-3)+ (Math.random()-.5)*3)[0]}; }
+    // 困難：alpha-beta 搜尋 6 層
+    const score=(bb)=>{ let v=0; const cnt=(arr,p)=>arr.filter(x=>x===p).length;
+      for(let r=0;r<R;r++) for(let c=0;c<C;c++) for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+        const cells=[]; for(let k=0;k<4;k++){ const rr=r+k*dr, cc=c+k*dc; if(rr<0||rr>=R||cc<0||cc>=C) break; cells.push(bb[rr*C+cc]); }
+        if(cells.length<4) continue; const m=cnt(cells,me), o=cnt(cells,opp), e=cnt(cells,null);
+        if(m&&!o) v+= m===3?50:m===2?5:1; if(o&&!m) v-= o===3?80:o===2?5:1; }
+      for(let r=0;r<R;r++){ if(bb[r*C+3]===me) v+=3; } return v; };
+    const order=[3,2,4,1,5,0,6];
+    const ab=(bb,d,al,be,maxi)=>{ const p=maxi?me:opp, cs=order.filter(c=>dropRow(bb,c)>=0);
+      if(!cs.length) return 0; if(d===0) return score(bb);
+      let v=maxi?-1e9:1e9;
+      for(const c of cs){ const r=dropRow(bb,c), i=r*C+c; bb[i]=p;
+        const w=winLine(bb,i); const val = w ? (maxi?1e6+d:-1e6-d) : ab(bb,d-1,al,be,!maxi); bb[i]=null;
+        if(maxi){ v=Math.max(v,val); al=Math.max(al,v); } else { v=Math.min(v,val); be=Math.min(be,v); } if(al>=be) break; }
+      return v; };
+    let best=cols[0], bv=-1e12; for(const c of order.filter(c=>cols.includes(c))){ const r=dropRow(b,c), i=r*C+c; b[i]=me; const v=ab(b,5,-1e9,1e9,false)+Math.random(); b[i]=null; if(v>bv){ bv=v; best=c; } }
+    return {c:best};
+  },
+  tag:(s,p)=> s.color?.[p.id]==='r'?'🔴 紅':s.color?.[p.id]==='y'?'🟡 黃':'',
+  render({state:s, myId, myTurn, send, area}){
+    const fresh = area._last!==s.last; area._last=s.last;
+    area.innerHTML=`<div class="arrows">${[...Array(C).keys()].map(c=>`<button class="secondary" data-c="${c}" ${myTurn&&dropRow(s.board,c)>=0?'':'disabled'}>⬇</button>`).join('')}</div>
+      <div class="lineWrap" style="width:min(100%,480px);margin:0 auto"><div class="c4">${s.board.map((pid,i)=>`<div class="c ${pid?s.color[pid]:''} ${i===s.last?'last':''} ${i===s.last&&fresh?'drop':''}" data-c="${i%C}"></div>`).join('')}</div></div>`;
+    area.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{ const c=+e.dataset.c; if(myTurn && dropRow(s.board,c)>=0) send({c}); });
+    if(s.winLine){ const w=area.querySelector('.lineWrap'); drawLines(w, w.querySelectorAll('.c4 .c'), [s.winLine]); }
+    if(s.phase==='playing') return myTurn ? `👉 輪到你（${s.color[myId]==='r'?'🔴 紅':'🟡 黃'}）` : null;
+  }
+});
+</script></body></html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=8"><script src="../common/common.js?v=8"></script>
+<style>
+.myDice { display:flex; justify-content:center; gap:6px; font-size:min(13vw,56px); margin:4px 0 10px; }
+.bidNow { text-align:center; font-size:26px; font-weight:900; margin:6px 0; }
+.bidNow small { display:block; font-size:14px; color:var(--muted); font-weight:400; }
+.pick { display:flex; align-items:center; justify-content:center; gap:10px; margin:8px 0; }
+.pick button { width:auto; margin:0; padding:8px 16px; }
+.pick .q { font-size:30px; font-weight:900; min-width:60px; text-align:center; }
+.faces { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; }
+.faces button { margin:0; padding:6px 0; font-size:30px; background:#334155; }
+.faces button.sel { background:var(--accent); }
+.acts { display:flex; gap:8px; margin-top:10px; } .acts button { margin:0; }
+.log { list-style:none; padding:0; margin:12px 0 0; max-height:200px; overflow:auto; }
+.log li { padding:6px 10px; border-radius:8px; background:#0f172a; margin:4px 0; display:flex; justify-content:space-between; }
+.reveal { margin-top:12px; } .reveal div { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; background:#0f172a; border-radius:8px; margin:4px 0; }
+.reveal span.d { font-size:28px; letter-spacing:2px; } .reveal .hl { filter:drop-shadow(0 0 4px #facc15); color:#facc15; }
+</style></head><body><script>
+const FACE=['','⚀','⚁','⚂','⚃','⚄','⚅'], RANK=f=>f===1?7:f;   // 1 最大
+const higher=(q,f,b)=>!b || q>b.q || (q===b.q && RANK(f)>RANK(b.f));
+const countOf=(dice,f)=>dice.filter(d=>d===f || (f!==1 && d===1)).length;   // 1 是萬用（叫 1 的時候除外）
+const binomGE=(n,p,k)=>{ if(k<=0) return 1; if(k>n) return 0; let s=0, c=1; for(let i=0;i<=n;i++){ if(i>0) c=c*(n-i+1)/i; if(i>=k) s+=c*Math.pow(p,i)*Math.pow(1-p,n-i); } return s; };
+startApp({ id:'dice', title:'吹牛骰子', icon:'🎲', minPlayers:2, maxPlayers:6, maxBots:4, defBots:2,
+  rule:'每人 5 顆骰子，只看得到自己的。輪流喊「全場至少有 幾個 幾點」，每次都要喊得比上一個人大（個數更多，或同個數但點數更大，1 點最大）。<b>1 點是萬用</b>，可以當任何點數（直接喊 1 點時除外）。覺得上一個人在吹牛就按「開！」：全場骰子攤開，喊的數量有達到就是開的人輸，沒達到就是吹牛的人輸。<b>輸的人爆炸</b>，其他人都贏！',
+  init(players){ const _priv={}; for(const p of players) _priv[p.id]={dice:Array.from({length:5},()=>1+Math.floor(Math.random()*6))};
+    return { _priv, bid:null, log:[], total:players.length*5, moves:0 }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid) return;
+    if(a.t==='bid'){ const q=Math.round(a.q), f=Math.round(a.f);
+      if(!(f>=1&&f<=6) || q<s.players.length || q>s.total || !higher(q,f,s.bid)) return;
+      s.bid={q,f,pid}; s.log.push({pid,q,f}); s.moves++; s.turn=(s.turn+1)%s.players.length; return; }
+    if(a.t==='call' && s.bid){
+      const all=Object.values(s._priv).flatMap(v=>v.dice), n=countOf(all,s.bid.f), truth=n>=s.bid.q;
+      const loser = truth ? pid : s.bid.pid;
+      s.log.push({pid, call:true}); s.phase='ended'; s.loser=loser; s.count=n; s.caller=pid;
+      s.winners=s.players.filter(p=>p.id!==loser).map(p=>p.id);
+      s.reveal=Object.fromEntries(Object.entries(s._priv).map(([k,v])=>[k,v.dice])); }
+  },
+  ai(s, me, lv){
+    const mine=s._priv[me].dice, others=s.total-5, b=s.bid, rnd=a=>a[Math.floor(Math.random()*a.length)];
+    const P=(q,f)=>binomGE(others, f===1?1/6:1/3, q-countOf(mine,f));
+    const opts=[]; const q0=b?b.q:s.players.length;
+    for(let q=q0;q<=Math.min(s.total,q0+2);q++) for(let f=1;f<=6;f++) if(higher(q,f,b) && q>=s.players.length) opts.push({q,f,p:P(q,f)});
+    if(lv===0){ if(b && Math.random()<.3) return {t:'call'}; const o=rnd(opts.slice(0,8)); return o?{t:'bid',q:o.q,f:o.f}:{t:'call'}; }
+    const callBar=[0,.3,.45][lv];
+    if(b && P(b.q,b.f)<callBar) return {t:'call'};
+    const step=o=>(o.q-q0)*10+RANK(o.f);   // 越小越保守
+    const pool=opts.filter(o=>o.p>=(lv===2?.55:.4)).sort((x,y)=>(y.p-x.p)*(lv===2?3:1)-(step(y)-step(x))*0.05+(Math.random()-.5)*(lv===2?.05:.3));
+    if(pool.length) return {t:'bid',q:pool[0].q,f:pool[0].f};
+    if(b) return {t:'call'}; const o=opts.sort((x,y)=>y.p-x.p)[0]; return {t:'bid',q:o.q,f:o.f};
+  },
+  tag:(s,p)=> s.log ? (s.bid?.pid===p.id?'剛喊':'') : '',
+  endNote:(s,nameOf)=>{ const b=s.bid; return `<div class="muted" style="font-size:16px;margin-top:6px">${esc(nameOf(b.pid))} 喊 ${b.q} 個 ${FACE[b.f]}，全場實際有 <b style="color:#facc15">${s.count}</b> 個 → ${s.count>=b.q?'是真的！開的人輸':'吹牛被抓！'}　💥 ${esc(nameOf(s.loser))}</div>`; },
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    const b=s.bid; if(area._game!==s.total+':'+s.players.map(p=>p.id).join()+(mine?.dice||'')){ area._game=s.total+':'+s.players.map(p=>p.id).join()+(mine?.dice||''); area._q=null; area._f=null; }
+    const minQ=b?b.q:s.players.length;
+    if(area._q==null||area._q<minQ) area._q=minQ; if(area._f==null) area._f=b?b.f:2;
+    const q=area._q, f=area._f, ok=myTurn && higher(q,f,b) && q<=s.total;
+    const draw=()=>this.render({state:s,mine,myId,myTurn,send,area,nameOf});
+    let h=`<div class="lbl muted center">我的骰子（只有你看得到）</div><div class="myDice">${(mine?.dice||[]).map(d=>FACE[d]).join('')}</div>
+      <div class="bidNow">${b?`${esc(nameOf(b.pid))}：${b.q} 個 ${FACE[b.f]}`:'還沒有人喊'}<small>全場共 ${s.total} 顆骰子・1 點萬用</small></div>`;
+    if(s.phase==='playing' && myTurn){
+      h+=`<div class="pick"><button class="secondary" id="qm">－</button><div class="q">${q} 個</div><button class="secondary" id="qp">＋</button></div>
+        <div class="faces">${[2,3,4,5,6,1].map(x=>`<button data-f="${x}" class="${x===f?'sel':''}">${FACE[x]}</button>`).join('')}</div>
+        <div class="acts"><button id="bidBtn" ${ok?'':'disabled'}>喊 ${q} 個 ${FACE[f]}</button><button id="callBtn" style="background:#dc2626" ${b?'':'disabled'}>開！</button></div>`;
+    }
+    if(s.reveal){ h+=`<div class="reveal">${s.players.map(p=>`<div><span>${esc(p.name)}</span><span class="d">${s.reveal[p.id].map(d=>`<span class="${d===b.f||(b.f!==1&&d===1)?'hl':''}">${FACE[d]}</span>`).join('')}</span></div>`).join('')}</div>`; }
+    h+=`<ul class="log">${s.log.slice().reverse().map(l=>`<li><span>${esc(nameOf(l.pid))}</span><span>${l.call?'🔥 開！':l.q+' 個 '+FACE[l.f]}</span></li>`).join('')}</ul>`;
+    area.innerHTML=h;
+    if(s.phase==='playing' && myTurn){
+      area.querySelector('#qm').onclick=()=>{ area._q=Math.max(minQ,q-1); draw(); };
+      area.querySelector('#qp').onclick=()=>{ area._q=Math.min(s.total,q+1); draw(); };
+      area.querySelectorAll('[data-f]').forEach(e=>e.onclick=()=>{ area._f=+e.dataset.f; draw(); });
+      area.querySelector('#bidBtn').onclick=()=>send({t:'bid',q,f});
+      area.querySelector('#callBtn').onclick=()=>send({t:'call'});
+    }
+    if(s.phase==='playing') return myTurn ? (b?'👉 要喊更大，還是開？':'👉 你先喊') : null;
+  }
+});
+</script></body></html>

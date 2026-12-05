@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=8"><script src="../common/common.js?v=8"></script>
+<style>
+.mm { display:grid; gap:6px; width:min(100%,480px); margin:0 auto; perspective:800px; }
+.mm .c { aspect-ratio:1; position:relative; cursor:pointer; transform-style:preserve-3d; transition:transform .35s; }
+.mm .c.up { transform:rotateY(180deg); }
+.mm .f, .mm .b { position:absolute; inset:0; border-radius:10px; backface-visibility:hidden; display:flex; align-items:center; justify-content:center; }
+.mm .b { background:linear-gradient(135deg,#6366f1,#8b5cf6); font-size:20px; color:#c7d2fe; }
+.mm .f { background:#f8fafc; transform:rotateY(180deg); font-size:clamp(20px,9vw,44px); }
+.mm .c.done .f { background:#bbf7d0; }
+.mm .c.done { opacity:.75; cursor:default; }
+</style></head><body><script>
+const EMO=['🐶','🐱','🐼','🦊','🐸','🐵','🦁','🐷','🐰','🐯','🐨','🐮','🐔','🐙','🦄','🐝','🍎','🍉'];
+startApp({ id:'memory', title:'翻牌記憶', icon:'🃏', minPlayers:2, maxPlayers:4, maxBots:3,
+  rule:'所有牌蓋著，大家輪流翻兩張。兩張一樣就拿走得 1 分，還可以<b>再翻一次</b>；不一樣就蓋回去換下一個人。記住別人翻過的牌！全部配對完，分數最高的人贏。',
+  settingsHtml:'<label class="muted">牌數</label><select id="nSel"><option value="16">16 張（4×4）</option><option value="20" selected>20 張（4×5）</option><option value="36">36 張（6×6）</option></select>',
+  readSettings:()=>({n:+document.getElementById('nSel').value}),
+  init(players, set){ const n=set.n, e=EMO.slice().sort(()=>Math.random()-.5).slice(0,n/2), cards=[...e,...e];
+    for(let i=cards.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [cards[i],cards[j]]=[cards[j],cards[i]]; }
+    return { n, cols:n===36?6:n===20?5:4, _cards:cards, face:Array(n).fill(null), owner:Array(n).fill(null), flip:[], lock:false, known:{}, score:Object.fromEntries(players.map(p=>[p.id,0])), moves:0 }; },
+  action(s, pid, a, ctx){
+    const i=a.i; if(s.lock || s.players[s.turn].id!==pid || !(i>=0&&i<s.n) || s.owner[i] || s.flip.includes(i)) return;
+    s.flip.push(i); s.face[i]=s._cards[i]; s.known[i]=s._cards[i]; s.moves++;
+    if(s.flip.length<2) return;
+    const [x,y]=s.flip;
+    if(s._cards[x]===s._cards[y]){ s.owner[x]=s.owner[y]=pid; s.score[pid]++; s.flip=[];
+      if(s.owner.every(o=>o)){ const mx=Math.max(...Object.values(s.score)); s.phase='ended'; s.winners=Object.keys(s.score).filter(k=>s.score[k]===mx);
+        if(s.winners.length===s.players.length) { s.draw=true; } }
+    } else { s.lock=true;
+      ctx.later(1100, st=>{ st.flip.forEach(k=>st.face[k]=null); st.flip=[]; st.lock=false; st.turn=(st.turn+1)%st.players.length; }); }
+  },
+  ai(s, me, lv){
+    if(s.lock) return null;
+    const mem=[0.35,0.7,1][lv], rnd=a=>a[Math.floor(Math.random()*a.length)];
+    // 電腦只記得「看過」的牌，記性依難度不同
+    if(!s._mem) s._mem={}; const M=s._mem[me]||(s._mem[me]={});
+    for(const [k,v] of Object.entries(s.known)){ if(!(k in M)) M[k]= Math.random()<mem ? v : null; }
+    const live=[...Array(s.n).keys()].filter(i=>!s.owner[i] && !s.flip.includes(i));
+    const knownLive=live.filter(i=>M[i]);
+    if(s.flip.length===1){ const v=s._cards[s.flip[0]], m=knownLive.find(i=>M[i]===v); if(m!==undefined) return {i:m};
+      const unk=live.filter(i=>!(i in M)||M[i]===null); return {i:rnd(unk.length?unk:live)}; }
+    const byV={}; for(const i of knownLive){ (byV[M[i]]=byV[M[i]]||[]).push(i); }
+    const pair=Object.values(byV).find(a=>a.length>=2); if(pair) return {i:pair[0]};
+    const unk=live.filter(i=>!(i in M)||M[i]===null); return {i:rnd(unk.length?unk:live)};
+  },
+  tag:(s,p)=> s.score ? s.score[p.id]+' 分' : '',
+  endNote:(s,nameOf)=> `<div class="muted">${s.players.map(p=>esc(p.name)+' '+s.score[p.id]+' 分').join('　')}</div>`,
+  render({state:s, myTurn, send, area}){
+    area.innerHTML=`<div class="mm" style="grid-template-columns:repeat(${s.cols},1fr)">${s.face.map((f,i)=>
+      `<div class="c ${f||s.owner[i]?'up':''} ${s.owner[i]?'done':''}" data-i="${i}"><div class="b">？</div><div class="f">${f||''}</div></div>`).join('')}</div>`;
+    area.querySelectorAll('.c').forEach(c=>c.onclick=()=>{ const i=+c.dataset.i; if(myTurn && !s.lock && !s.owner[i] && !s.face[i]) send({i}); });
+    if(s.phase==='playing') return s.lock ? '❌ 不一樣…' : myTurn ? (s.flip.length?'👉 再翻一張':'👉 輪到你翻牌') : null;
+  }
+});
+</script></body></html>

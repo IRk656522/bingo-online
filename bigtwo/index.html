@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=8"><script src="../common/common.js?v=8"></script>
+<style>
+.card { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:44px; height:62px; background:#fff; color:#111; border-radius:7px; font-weight:800; font-size:17px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
+.card.red { color:#dc2626; }
+.hand { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:8px; }
+.hand .card { cursor:pointer; transition:transform .1s; }
+.hand .card.sel { transform:translateY(-12px); box-shadow:0 0 0 3px var(--accent); }
+.table { min-height:90px; background:#14532d; border-radius:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:10px; gap:6px; }
+.table .cards { display:flex; gap:4px; } .table .who { color:#bbf7d0; font-size:14px; }
+.acts { display:flex; gap:8px; margin-top:10px; } .acts button { margin:0; }
+.err { min-height:20px; text-align:center; color:#f87171; font-size:14px; margin-top:6px; }
+</style></head><body><script>
+// 牌 0~51：點數 = c>>2（0=3 … 11=A, 12=2），花色 = c&3（♣♦♥♠）
+const RK=['3','4','5','6','7','8','9','10','J','Q','K','A','2'], ST=['♣','♦','♥','♠'];
+const rk=c=>c>>2, st=c=>c&3;
+const cardHtml=c=>`<div class="card ${st(c)===1||st(c)===2?'red':''}" data-c="${c}"><span>${RK[rk(c)]}</span><span>${ST[st(c)]}</span></div>`;
+const KIND=['','順子','同花','葫蘆','鐵支','同花順'];
+// 分析牌型：回傳 {n, cat, key, name} 或 null
+function analyze(cards){
+  const cs=cards.slice().sort((a,b)=>a-b), n=cs.length;
+  if(n===1) return {n, cat:0, key:cs[0], name:'單張'};
+  if(n===2) return rk(cs[0])===rk(cs[1]) ? {n, cat:0, key:cs[1], name:'對子'} : null;
+  if(n!==5) return null;
+  const rs=cs.map(rk), cnt={}; rs.forEach(r=>cnt[r]=(cnt[r]||0)+1); const groups=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
+  const flush=cs.every(c=>st(c)===st(cs[0]));
+  const uniq=[...new Set(rs)].sort((a,b)=>a-b), key5=uniq.join();
+  const straight= uniq.length===5 && ((uniq[4]-uniq[0]===4 && uniq[4]<=11) || key5==='0,1,2,11,12' || key5==='0,1,2,3,12');
+  const top=cs[4];
+  if(straight&&flush) return {n, cat:5, key:top, name:'同花順'};
+  if(groups[0][1]===4) return {n, cat:4, key:+groups[0][0], name:'鐵支'};
+  if(groups[0][1]===3&&groups[1][1]===2) return {n, cat:3, key:+groups[0][0], name:'葫蘆'};
+  if(flush) return {n, cat:2, key:top, name:'同花'};
+  if(straight) return {n, cat:1, key:top, name:'順子'};
+  return null; }
+const beats=(a,b)=>!b || (a.n===b.n && (a.cat>b.cat || (a.cat===b.cat && a.key>b.key)));
+function combos(hand){ const h=hand.slice().sort((a,b)=>a-b), out=[];
+  h.forEach(c=>out.push([c]));
+  for(let i=0;i<h.length;i++) for(let j=i+1;j<h.length;j++) if(rk(h[i])===rk(h[j])) out.push([h[i],h[j]]);
+  const n=h.length; for(let a=0;a<n;a++) for(let b=a+1;b<n;b++) for(let c=b+1;c<n;c++) for(let d=c+1;d<n;d++) for(let e=d+1;e<n;e++){ const x=[h[a],h[b],h[c],h[d],h[e]]; if(analyze(x)) out.push(x); }
+  return out.map(cards=>({cards, info:analyze(cards)})); }
+startApp({ id:'bigtwo', title:'大老二', icon:'🃏', minPlayers:2, maxPlayers:4, maxBots:3, defBots:3,
+  rule:'每人 13 張牌，大小：3 最小、2 最大；同點數比花色 ♠ > ♥ > ♦ > ♣。拿到最小牌（通常是 ♣3）的人先出，而且第一手要包含那張。可以出：單張、對子、五張（順子 < 同花 < 葫蘆 < 鐵支 < 同花順）。要跟上一手同張數而且更大，不想出就「過」；大家都過，最後出牌的人可以重新出任何牌型。<b>最先出完手牌的人獲勝！</b>',
+  init(players, _, s){ const deck=[...Array(52).keys()]; for(let i=51;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [deck[i],deck[j]]=[deck[j],deck[i]]; }
+    const _priv={}, counts={}; players.forEach((p,k)=>{ _priv[p.id]={hand:deck.slice(k*13,k*13+13).sort((a,b)=>a-b)}; counts[p.id]=13; });
+    let low=99, first=0; players.forEach((p,k)=>{ const m=_priv[p.id].hand[0]; if(m<low){ low=m; first=k; } });
+    s.turn=first; return { _priv, counts, table:null, must:low, log:[], passed:[], moves:0 }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid) return; const hand=s._priv[pid].hand;
+    if(a.t==='pass'){ if(!s.table) return; s.passed.push(pid); s.log.push({pid,pass:true}); }
+    else if(a.t==='play'){ const cards=[...new Set(a.cards)]; if(!cards.every(c=>hand.includes(c))) return;
+      const info=analyze(cards); if(!info || !beats(info, s.table?.info) || (s.must!=null && !cards.includes(s.must))) return;
+      s.must=null; s._priv[pid].hand=hand.filter(c=>!cards.includes(c)); s.counts[pid]=s._priv[pid].hand.length;
+      s.table={cards:cards.sort((x,y)=>x-y), info, by:pid}; s.passed=[]; s.log.push({pid,cards:s.table.cards,name:info.name}); s.moves++;
+      if(!s.counts[pid]){ s.phase='ended'; s.winners=[pid]; s.hands=Object.fromEntries(Object.entries(s._priv).map(([k,v])=>[k,v.hand])); return; } }
+    else return;
+    s.turn=(s.turn+1)%s.players.length;
+    if(s.table && s.players[s.turn].id===s.table.by){ s.table=null; s.passed=[]; }
+  },
+  ai(s, me, lv){
+    const hand=s._priv[me].hand, t=s.table?.info, all=combos(hand);
+    let legal=all.filter(c=>beats(c.info,t) && (s.must==null || c.cards.includes(s.must)));
+    if(!legal.length) return {t:'pass'};
+    const minOpp=Math.min(...s.players.filter(p=>p.id!==me).map(p=>s.counts[p.id]));
+    const val=c=>c.info.cat*100+c.info.key;
+    if(lv===0){ if(t && Math.random()<.25) return {t:'pass'}; legal.sort((a,b)=>a.cards.length-b.cards.length || val(a)-val(b)); return {t:'play', cards:legal[Math.floor(Math.random()*Math.min(3,legal.length))].cards}; }
+    // 牌在對子或五張牌型裡就盡量不拆
+    const inPair=new Set(all.filter(c=>c.cards.length===2).flatMap(c=>c.cards));
+    const cost=c=>{ let v=val(c)/(c.cards.length===5?3:1); if(lv===2){ v+=c.cards.filter(x=>rk(x)===12).length*(minOpp<=3?0:60); if(c.cards.length===1&&inPair.has(c.cards[0])) v+=25; } return v; };
+    if(!t){ // 自己帶頭：優先出能一次丟多張的
+      if(lv===2 && minOpp===1){ const big=legal.filter(c=>c.cards.length>1); if(big.length) return {t:'play', cards:big.sort((a,b)=>b.cards.length-a.cards.length||cost(a)-cost(b))[0].cards};
+        return {t:'play', cards:legal.sort((a,b)=>val(b)-val(a))[0].cards}; }
+      legal.sort((a,b)=>b.cards.length-a.cards.length || cost(a)-cost(b)); return {t:'play', cards:legal[0].cards}; }
+    legal.sort((a,b)=>cost(a)-cost(b)); const pick=legal[0];
+    if(lv===2 && minOpp>4 && pick.cards.some(x=>rk(x)===12) && hand.length>4 && Math.random()<.7) return {t:'pass'};
+    if(lv===1 && Math.random()<.1) return {t:'pass'};
+    return {t:'play', cards:pick.cards};
+  },
+  tag:(s,p)=> s.counts ? `${s.counts[p.id]} 張${s.passed?.includes(p.id)?'・過':''}` : '',
+  endNote:(s,nameOf)=> `<div class="muted">剩餘手牌：${s.players.filter(p=>s.counts[p.id]).map(p=>esc(p.name)+' '+s.counts[p.id]+' 張').join('、')}</div>`,
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    const hand=mine?.hand||[]; area._sel=(area._sel||[]).filter(c=>hand.includes(c));
+    const sel=area._sel, info=sel.length?analyze(sel):null, draw=()=>this.render({state:s,mine,myId,myTurn,send,area,nameOf});
+    const t=s.table; let err='';
+    if(sel.length && myTurn){ if(!info) err='這不是合法牌型'; else if(!beats(info,t?.info)) err=t?`要出 ${t.info.n} 張而且比 ${t.info.name} 大`:''; else if(s.must!=null&&!sel.includes(s.must)) err='第一手要包含 '+RK[rk(s.must)]+ST[st(s.must)]; }
+    const canPlay=myTurn && info && !err;
+    area.innerHTML=`<div class="table">${t?`<div class="cards">${t.cards.map(cardHtml).join('')}</div><div class="who">${esc(nameOf(t.by))}・${t.info.name}</div>`:`<div class="who">${s.phase==='playing'?(myTurn?'你可以出任何牌型':'等待出牌…'):''}</div>`}</div>
+      ${s.phase==='playing'?`<div class="hand">${hand.map(c=>cardHtml(c).replace('class="card','class="card'+(sel.includes(c)?' sel':''))).join('')}</div>
+      <div class="err">${myTurn?(err || (info?'✔ '+info.name:'')):''}</div>
+      <div class="acts"><button class="secondary" id="clr" ${sel.length?'':'disabled'}>重選</button><button class="secondary" id="pass" ${myTurn&&t?'':'disabled'}>過</button><button id="play" ${canPlay?'':'disabled'}>出牌</button></div>`:''}
+      ${s.hands?`<div style="margin-top:10px">${s.players.filter(p=>s.hands[p.id].length).map(p=>`<div class="muted">${esc(p.name)}</div><div class="hand" style="justify-content:flex-start">${s.hands[p.id].map(cardHtml).join('')}</div>`).join('')}</div>`:''}`;
+    area.querySelectorAll('.hand .card').forEach(e=>e.onclick=()=>{ if(s.phase!=='playing') return; const c=+e.dataset.c; area._sel=sel.includes(c)?sel.filter(x=>x!==c):[...sel,c]; draw(); });
+    if(s.phase==='playing'){
+      area.querySelector('#clr').onclick=()=>{ area._sel=[]; draw(); };
+      area.querySelector('#pass').onclick=()=>{ area._sel=[]; send({t:'pass'}); };
+      area.querySelector('#play').onclick=()=>{ const cards=sel.slice(); area._sel=[]; send({t:'play', cards}); };
+      return myTurn ? (s.must!=null?'👉 你先出（要包含 '+RK[rk(s.must)]+ST[st(s.must)]+'）':'👉 輪到你出牌') : null; }
+  }
+});
+</script></body></html>

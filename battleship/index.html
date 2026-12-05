@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=8"><script src="../common/common.js?v=8"></script>
+<style>
+.sea { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; background:#0c4a6e; padding:5px; border-radius:10px; margin:0 auto; }
+.sea .c { aspect-ratio:1; background:#0369a1; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:clamp(12px,4vw,22px); }
+.sea.big { width:min(100%,420px); } .sea.small { width:min(70%,260px); }
+.sea.big .c.can { cursor:pointer; } .sea.big .c.can:hover { background:#0ea5e9; }
+.sea .c.ship { background:#64748b; }
+.sea .c.miss::after { content:'•'; color:#bae6fd; font-size:1.4em; }
+.sea .c.hit { background:#f97316; } .sea .c.hit::after { content:'🔥'; }
+.sea .c.sunk { background:#7f1d1d; } .sea .c.sunk::after { content:'💀'; }
+.sea .c.last { outline:2px solid #facc15; }
+.lbl { text-align:center; color:var(--muted); margin:10px 0 6px; font-size:14px; }
+.btns { display:flex; gap:8px; max-width:420px; margin:10px auto 0; } .btns button { margin:0; }
+</style></head><body><script>
+const N=8, SHIPS=[4,3,3,2,2];
+const placeFleet=()=>{ for(;;){ const used=new Set(), ships=[]; let ok=true;
+  for(const L of SHIPS){ let placed=false;
+    for(let t=0;t<200&&!placed;t++){ const h=Math.random()<.5, r=Math.floor(Math.random()*(h?N:N-L+1)), c=Math.floor(Math.random()*(h?N-L+1:N));
+      const cells=Array.from({length:L},(_,k)=>h?r*N+c+k:(r+k)*N+c); if(cells.some(x=>used.has(x))) continue;
+      cells.forEach(x=>used.add(x)); ships.push(cells); placed=true; }
+    if(!placed){ ok=false; break; } }
+  if(ok) return ships; } };
+const oppOf=(s,pid)=>s.players.find(p=>p.id!==pid).id;
+startApp({ id:'battleship', title:'海戰棋', icon:'🚢', minPlayers:2, maxPlayers:2,
+  rule:'每人有 5 艘船（長度 4、3、3、2、2）藏在自己的 8×8 海域。先按「重新排列」決定船的位置，再按「準備好了」。之後輪流對敵方海域開炮：🔥 打中可以<b>再打一次</b>，• 是沒打中，💀 是整艘被擊沉。先把對方船全部擊沉的人獲勝！',
+  init(players){ const _priv={}, ready={}, shots={};
+    for(const p of players){ _priv[p.id]={ships:placeFleet()}; ready[p.id]=!!p.bot; shots[p.id]=[]; }
+    return { _priv, ready, shots, stage:'setup', moves:0, last:null }; },
+  action(s, pid, a){
+    if(s.stage==='setup'){
+      if(a.t==='shuffle' && !s.ready[pid]) s._priv[pid].ships=placeFleet();
+      if(a.t==='ready'){ s.ready[pid]=true; if(Object.values(s.ready).every(x=>x)) s.stage='fire'; }
+      return; }
+    if(a.t!=='fire' || s.players[s.turn].id!==pid) return;
+    const i=a.i, opp=oppOf(s,pid), my=s.shots[pid]; if(!(i>=0&&i<N*N) || my.some(x=>x.i===i)) return;
+    const ships=s._priv[opp].ships, ship=ships.find(sh=>sh.includes(i)), e={i, hit:!!ship};
+    my.push(e); s.moves++; s.last={by:pid,i};
+    if(ship){ const hits=new Set(my.filter(x=>x.hit).map(x=>x.i));
+      if(ship.every(x=>hits.has(x))) e.sunk=ship;
+      if(ships.flat().every(x=>hits.has(x))){ s.phase='ended'; s.winners=[pid]; s.fleets=Object.fromEntries(Object.entries(s._priv).map(([k,v])=>[k,v.ships])); }
+      return; } // 打中再打一次
+    s.turn=1-s.turn;
+  },
+  ai(s, me, lv){
+    if(s.stage!=='fire') return null;
+    const my=s.shots[me], tried=new Set(my.map(x=>x.i)), all=[...Array(N*N).keys()], free=all.filter(i=>!tried.has(i)), rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(lv===0) return {t:'fire', i:rnd(free)};
+    const sunkCells=new Set(my.filter(x=>x.sunk).flatMap(x=>x.sunk)), openHits=my.filter(x=>x.hit && !sunkCells.has(x.i)).map(x=>x.i);
+    const nb=i=>{ const r=Math.floor(i/N), c=i%N; return [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N).map(([a,b])=>a*N+b); };
+    if(lv===1){ const t=openHits.flatMap(nb).filter(i=>!tried.has(i)); if(t.length) return {t:'fire', i:rnd(t)};
+      const par=free.filter(i=>(Math.floor(i/N)+i%N)%2===0); return {t:'fire', i:rnd(par.length?par:free)}; }
+    // 困難：把剩下的船所有可能擺法疊起來算機率
+    const left=SHIPS.slice(); my.filter(x=>x.sunk).forEach(x=>{ const k=left.indexOf(x.sunk.length); if(k>=0) left.splice(k,1); });
+    const block=new Set([...my.filter(x=>!x.hit).map(x=>x.i), ...sunkCells]), hitSet=new Set(openHits), heat=Array(N*N).fill(0);
+    for(const L of left) for(let r=0;r<N;r++) for(let c=0;c<N;c++) for(const h of [true,false]){
+      if(h&&c+L>N || !h&&r+L>N) continue; const cells=Array.from({length:L},(_,k)=>h?r*N+c+k:(r+k)*N+c);
+      if(cells.some(x=>block.has(x))) continue; const hc=cells.filter(x=>hitSet.has(x)).length; const w=hc?1+hc*30:1;
+      cells.forEach(x=>{ if(!tried.has(x)) heat[x]+=w; }); }
+    return {t:'fire', i: free.map(i=>({i,v:heat[i]+Math.random()*.5})).sort((a,b)=>b.v-a.v)[0].i};
+  },
+  tag:(s,p)=>{ if(!s.shots) return ''; if(s.stage==='setup') return s.ready[p.id]?'✅ 準備好':'排船中…';
+    const opp=oppOf(s,p.id); return '剩 '+(SHIPS.length - s.shots[opp].filter(x=>x.sunk).length)+' 艘'; },
+  render({state:s, mine, myId, myTurn, send, area}){
+    const opp=oppOf(s,myId), myShips=(s.fleets?.[myId])||mine?.ships||[], oppShips=s.fleets?.[opp]||[];
+    const grid=(cls, cellFn)=>`<div class="sea ${cls}">${Array.from({length:N*N},(_,i)=>cellFn(i)).join('')}</div>`;
+    const shipSet=new Set(myShips.flat());
+    const mineGrid=()=>{ const inc=s.shots[opp], hitBy=new Map(inc.map(x=>[x.i,x])), sunk=new Set(inc.filter(x=>x.sunk).flatMap(x=>x.sunk));
+      return grid('small', i=>{ const e=hitBy.get(i); const c= sunk.has(i)?'sunk': e?(e.hit?'hit':'miss'): shipSet.has(i)?'ship':'';
+        return `<div class="c ${c} ${s.last&&s.last.by===opp&&s.last.i===i?'last':''}"></div>`; }); };
+    if(s.stage==='setup'){
+      area.innerHTML=`<div class="lbl">我的艦隊（只有你看得到）</div>${grid('big', i=>`<div class="c ${shipSet.has(i)?'ship':''}"></div>`)}
+        <div class="btns"><button class="secondary" id="shuf" ${s.ready[myId]?'disabled':''}>🔀 重新排列</button><button id="rdy" ${s.ready[myId]?'disabled':''}>${s.ready[myId]?'等待對手…':'✅ 準備好了'}</button></div>`;
+      area.querySelector('#shuf').onclick=()=>send({t:'shuffle'}); area.querySelector('#rdy').onclick=()=>send({t:'ready'});
+      return s.ready[myId] ? '等待對手排好船…' : '🚢 排好你的船';
+    }
+    const out=s.shots[myId], byI=new Map(out.map(x=>[x.i,x])), sunk=new Set(out.filter(x=>x.sunk).flatMap(x=>x.sunk)), oset=new Set(oppShips.flat());
+    area.innerHTML=`<div class="lbl">🎯 敵方海域（點格子開炮）</div>${grid('big', i=>{ const e=byI.get(i); const c= sunk.has(i)?'sunk': e?(e.hit?'hit':'miss'): oset.has(i)?'ship':(myTurn&&s.phase==='playing'?'can':'');
+        return `<div class="c ${c} ${s.last&&s.last.by===myId&&s.last.i===i?'last':''}" data-i="${i}"></div>`; })}
+      <div class="lbl">🛡️ 我的艦隊</div>${mineGrid()}`;
+    area.querySelectorAll('.sea.big .c.can').forEach(c=>c.onclick=()=>send({t:'fire', i:+c.dataset.i}));
+    if(s.phase==='playing'){ const l=s.last; const msg = l ? (l.by===myId ? (byI.get(l.i)?.hit?'🔥 打中了！再打一次':'') : '') : '';
+      return myTurn ? (msg || '👉 輪到你開炮') : null; }
+  }
+});
+</script></body></html>

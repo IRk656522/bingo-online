@@ -36,7 +36,8 @@ function startApp(G){
       <div id="soloBox" class="hidden center"><div style="font-size:22px;font-weight:800">🤖 單人遊玩</div></div>
       <div id="hostSettings" class="hidden" style="margin-top:14px">
         <div id="diffBox" class="hidden"><label class="muted">電腦難度</label>
-          <select id="diffSel"><option value="0">😊 簡單</option><option value="1" selected>😐 普通</option><option value="2">😈 困難</option></select></div>
+          <select id="diffSel"><option value="0">😊 簡單</option><option value="1" selected>😐 普通</option><option value="2">😈 困難</option></select>
+          ${(G.maxBots||1)>1?`<label class="muted">電腦人數</label><select id="botSel">${Array.from({length:G.maxBots},(_,i)=>`<option value="${i+1}" ${i+1===(G.defBots||1)?'selected':''}>${i+1} 位電腦</option>`).join('')}</select>`:''}</div>
         ${G.settingsHtml||''}
         <button id="startBtn">開始遊戲</button>
       </div>
@@ -93,7 +94,7 @@ function startApp(G){
     botTimer=null;
     if(state.phase!=='playing') return;
     const cur=state.players[state.turn]; if(!cur?.bot) return;
-    doAction(cur.id, G.ai(state, cur.id, level));
+    const a = G.ai(state, cur.id, level); if(a) doAction(cur.id, a);
   }
   function hostHandle(pid, msg, conn){
     if(msg.type==='join'){
@@ -104,7 +105,9 @@ function startApp(G){
       broadcast();
     } else if(msg.type==='act') doAction(pid, msg.a);
   }
-  function doAction(pid, a){ if(state.phase==='playing'){ G.action(state, pid, a); broadcast(); } }
+  // ctx.later(ms, fn)：稍後在房主端改狀態（例如翻牌延遲蓋回）
+  const ctx = { later:(ms, fn)=>setTimeout(()=>{ if(state.phase==='playing'){ fn(state); broadcast(); } }, ms) };
+  function doAction(pid, a){ if(state.phase==='playing'){ G.action(state, pid, a, ctx); broadcast(); } }
   function leave(pid){
     delete conns[pid];
     const idx = state.players.findIndex(p=>p.id===pid); if(idx<0) return;
@@ -119,16 +122,18 @@ function startApp(G){
   function startGame(){
     if(state.players.length < G.minPlayers){ alert(`至少要 ${G.minPlayers} 人才能開始`); return; }
     const settings = G.readSettings ? G.readSettings() : {};
-    if(solo){ level=+$('diffSel').value; state.players[1].name=`電腦🤖（${LV[level]}）`; }
+    if(solo){ level=+$('diffSel').value; const nb=$('botSel')?+$('botSel').value:1;
+      state.players=[state.players[0], ...Array.from({length:nb},(_,i)=>({id:'bot'+(i||''), name:`電腦${nb>1?'ABC'[i]:''}🤖（${LV[level]}）`, bot:true}))]; }
     for(const k of Object.keys(state)) if(!['players'].includes(k)) delete state[k];
     Object.assign(state, { phase:'playing', winners:[], draw:false, note:'', turn:Math.floor(Math.random()*state.players.length) });
     Object.assign(state, G.init(state.players, settings, state));
     broadcast();
   }
   function broadcast(){
-    const p = pub(state);
-    for(const c of Object.values(conns)) if(c.open) c.send({type:'state', state:p});
-    view = p; render();
+    // _priv[pid] 只送給本人（手牌、骰子、船的位置）
+    const p = pub(state), priv = state._priv || {};
+    for(const [pid,c] of Object.entries(conns)) if(c.open) c.send({type:'state', state:{...p, mine:priv[pid]}});
+    view = {...p, mine:priv[myId]}; render();
     if(solo && state.phase==='playing' && state.players[state.turn]?.bot && !botTimer) botTimer=setTimeout(botMove, 600+Math.random()*700);
   }
 
@@ -170,7 +175,7 @@ function startApp(G){
     }
     show('game');
     const myTurn = view.phase==='playing' && view.players[view.turn]?.id===myId;
-    const st = G.render({ state:view, myId, myTurn, send, area:$('area'), nameOf });
+    const st = G.render({ state:view, mine:view.mine, myId, myTurn, send, area:$('area'), nameOf });
     $('gamePlayers').innerHTML = view.players.map((p,i)=>`<li class="${view.phase==='playing'&&i===view.turn?'turn':''}">${esc(p.name)}${p.id===myId?'（你）':''}${view.winners.includes(p.id)?' 🏆':''}<span class="badge">${G.tag?G.tag(view,p):''}</span></li>`).join('');
     if(view.phase==='playing'){
       fxShownFor=null; $('resultBox').classList.add('hidden');
