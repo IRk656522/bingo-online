@@ -23,7 +23,7 @@ const PAIRS=[['蘋果','梨子',['水果','圓的','甜'],['紅色','一天一�
 ['醫生','護士',['醫院','白衣','照顧病人'],['看診','開藥','手術'],['打針','量血壓','輪班']],
 ['手機','平板',['螢幕','充電','滑'],['打電話','口袋','隨身'],['大螢幕','看影片','畫圖']],
 ['籃球','排球',['球','團隊','體育館'],['投籃','灌籃','NBA'],['殺球','網子','攔網']],
-['西瓜','哈密瓜',['夏天','瓜','甜'],['綠皮','紅肉','籽'],['網紋','橘色','哈密']],
+['西瓜','哈密瓜',['夏天','瓜','甜'],['綠皮','紅肉','籽'],['網紋','橘色','新疆']],
 ['牙刷','牙膏',['刷牙','浴室','早晚'],['刷毛','握把','換新'],['擠','薄荷','條狀']],
 ['電影院','KTV',['娛樂','朋友','包廂'],['爆米花','大螢幕','票'],['唱歌','麥克風','點歌']],
 ['便利商店','超市',['買東西','結帳','零食'],['24小時','御飯糰','繳費'],['推車','生鮮','很大']],
@@ -88,7 +88,7 @@ startApp({ id:'spy', title:'誰是臥底', icon:'🕵️', minPlayers:3, maxPlay
   },
   botDelay:()=>1500+Math.random()*1500,
   tag:(s,p)=> !s.alive ? '' : !s.alive.includes(p.id) ? '❌ 出局' : s.stage==='vote' ? (s.voted.includes(p.id)?'已投票':'投票中') : (s.said.includes(p.id)?'已描述':''),
-  endNote:(s,nameOf)=> s.reveal ? `<div class="muted" style="font-size:16px;margin-top:6px">平民詞：<b>${s.reveal.civ}</b>・臥底詞：<b>${s.reveal.spyW}</b><br>臥底是：${esc(s.reveal.spies.map(nameOf).join('、'))}</div><div class="muted">${esc(s.note||'')}</div>` : '',
+  endNote:(s,nameOf)=> s.reveal ? `<div class="muted" style="font-size:16px;margin-top:6px">平民詞：<b>${s.reveal.civ}</b>・臥底詞：<b>${s.reveal.spyW}</b><br>臥底是：${esc(s.reveal.spies.map(nameOf).join('、'))}</div>` : '',
   render({state:s, mine, myId, myTurn, send, area, nameOf}){
     const alive=s.alive.includes(myId), keep=area.querySelector('#dIn')?.value||'';
     let h=`<div class="word">你的詞<b>${esc(mine?.word||'')}</b><span class="muted">（臥底不知道自己是臥底）</span></div><div class="info">${esc(s.msg||'')}</div>`;
