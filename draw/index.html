@@ -3,7 +3,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=20"><script src="../common/nozoom.js?v=20"></script><script src="../common/common.js?v=20"></script>
+<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
 <style>
 .cv { width:100%; aspect-ratio:1; background:#fff; border-radius:12px; touch-action:none; display:block; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overscroll-behavior:contain; }
 .tools { display:flex; gap:6px; margin-top:8px; align-items:center; flex-wrap:wrap; }
@@ -97,15 +97,21 @@ startApp({ id:'draw', title:'你畫我猜', icon:'🎨', minPlayers:2, maxPlayer
         area.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{ area._col=e.dataset.c; area.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===e)); });
         area.querySelectorAll('[data-w]').forEach(e=>e.onclick=()=>{ area._w=+e.dataset.w; });
         area.querySelector('#clr').onclick=()=>area._send({t:'clear'});
-        let last=0; const pt=e=>{ const r=cv.getBoundingClientRect(); return [Math.round((e.clientX-r.left)/r.width*1000), Math.round((e.clientY-r.top)/r.height*1000)]; };
-        const flush=end=>{ const c=area._cur; if(c && c.p.length>=4){ area._send({t:'stroke', c:c.c, w:c.w, p:c.p.slice()}); } if(c) area._cur= end?null:{c:c.c,w:c.w,p:c.p.slice(-2)}; };
-        cv.addEventListener('pointerdown',e=>{ e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(_){}
-          const [x,y]=pt(e); area._cur={c:area._col, w:area._col==='#fff'?30:area._w, p:[x,y,x,y]}; last=Date.now(); area._paint(); });
-        cv.addEventListener('pointermove',e=>{ const c=area._cur; if(!c) return; e.preventDefault();
-          let evs=e.getCoalescedEvents?e.getCoalescedEvents():[]; if(!evs||!evs.length) evs=[e]; for(const ev of evs){ const [x,y]=pt(ev); c.p.push(x,y); }
-          area._paint(); if(Date.now()-last>300 || c.p.length>380){ last=Date.now(); flush(false); } });
-        ['pointerup','pointercancel','pointerleave'].forEach(t=>cv.addEventListener(t,()=>flush(true)));
-        cv.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+        // 手機用原生 touch 事件（iOS 對 pointer 事件常會中途取消，筆畫會斷）；電腦用滑鼠事件
+        let last=0; const g0=cv.getContext('2d');
+        const pt=t=>{ const r=cv.getBoundingClientRect(); return [Math.round((t.clientX-r.left)/r.width*1000), Math.round((t.clientY-r.top)/r.height*1000)]; };
+        const seg=(c,x0,y0,x1,y1)=>{ g0.lineCap='round'; g0.lineJoin='round'; g0.strokeStyle=c.c; g0.lineWidth=c.w; g0.beginPath(); g0.moveTo(x0,y0); g0.lineTo(x1+0.01,y1); g0.stroke(); };
+        const flush=end=>{ const c=area._cur; if(c && c.p.length>=4) area._send({t:'stroke', c:c.c, w:c.w, p:c.p.slice()}); if(c) area._cur= end?null:{c:c.c,w:c.w,p:c.p.slice(-2)}; };
+        const start=([x,y])=>{ area._cur={c:area._col, w:area._col==='#fff'?30:area._w, p:[x,y,x,y]}; last=Date.now(); seg(area._cur,x,y,x,y); };
+        const move=([x,y])=>{ const c=area._cur; if(!c) return; const n=c.p.length; const px=c.p[n-2], py=c.p[n-1]; if(Math.abs(x-px)+Math.abs(y-py)<3) return;
+          c.p.push(x,y); seg(c,px,py,x,y); if(Date.now()-last>400 || c.p.length>380){ last=Date.now(); flush(false); } };
+        cv.addEventListener('touchstart',e=>{ e.preventDefault(); if(area._cur) return; const t=e.changedTouches[0]; area._tid=t.identifier; start(pt(t)); },{passive:false});
+        cv.addEventListener('touchmove',e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===area._tid) move(pt(t)); },{passive:false});
+        const tEnd=e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===area._tid){ flush(true); area._tid=null; } };
+        cv.addEventListener('touchend',tEnd,{passive:false}); cv.addEventListener('touchcancel',tEnd,{passive:false});
+        cv.addEventListener('mousedown',e=>{ e.preventDefault(); start(pt(e)); });
+        window.addEventListener('mousemove',e=>{ if(area._cur && area._tid==null && cv.isConnected) move(pt(e)); });
+        window.addEventListener('mouseup',()=>{ if(area._cur && area._tid==null && cv.isConnected) flush(true); });
       }
       const inp=area.querySelector('#gIn');
       if(inp){ inp.value=keep; const go=()=>{ const t=inp.value.trim(); if(t){ inp.value=''; area._send({t:'guess', text:t}); } };
