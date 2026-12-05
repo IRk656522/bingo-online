@@ -72,7 +72,6 @@ startApp({ id:'xiangqi', title:'象棋', icon:'🀄', minPlayers:2, maxPlayers:2
     return {i:best[0], j:best[1]};
   },
   tag:(s,p)=> s.side ? (s.side[p.id]==='r'?'🔴 紅方':'⚫ 黑方') : '',
-  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
   render({state:s, myId, myTurn, send, area}){
     const side=s.side[myId]||'r', flip=side==='b', pos=i=>{ let r=Math.floor(i/9), c=i%9; if(flip){ r=9-r; c=8-c; } return [(c+0.5)/9*100, (r+0.5)/10*100]; };
     const sel=area._sel, lm= myTurn&&sel!=null ? legal(s.board,side).filter(m=>m[0]===sel) : [];

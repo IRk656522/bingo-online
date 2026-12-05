@@ -51,7 +51,6 @@ startApp({ id:'snake', title:'貪食蛇對戰', icon:'🐍', minPlayers:2, maxPl
         return {o, sc:sc+Math.random()*(lv===1?1.5:0.2)}; }).sort((a,b)=>b.sc-a.sc)[0].o;
     return {delay:20, a:{t:'dir', d}}; },
   tag:(s,p)=> s.sn ? `<span style="color:${s.sn[p.id].c}">■</span> 長 ${s.sn[p.id].body.length}${s.sn[p.id].alive?'':'・💀'}` : '',
-  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
   render({state:s, myId, send, area}){
     const me=s.sn[myId];
     if(area._gid!==s.gid){ area._gid=s.gid;

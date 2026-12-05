@@ -69,7 +69,6 @@ startApp({ id:'banqi', title:'暗棋', icon:'🀫', minPlayers:2, maxPlayers:2,
     return acts.map(x=>({x,v:score(x)})).sort((a,b)=>b.v-a.v)[0].x;
   },
   tag:(s,p)=> s.side?.[p.id] ? (s.side[p.id]==='r'?'🔴 紅方':'⚫ 黑方') : '未定',
-  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
   render({state:s, myId, myTurn, send, area}){
     const side=s.side[myId], acts=myTurn?actions(s.board,side):[], sel=area._sel;
     if(sel!=null && !(myTurn && s.board[sel] && s.board[sel]!=='X' && s.board[sel][0]===side)) area._sel=null;

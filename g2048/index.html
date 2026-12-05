@@ -56,7 +56,6 @@ startApp({ id:'g2048', title:'2048 對戰', icon:'🧮', minPlayers:2, maxPlayer
   react(s, me, lv){ const b=s._b[me]; if(!b || s.prog[me].over) return null; const d=aiMove(b,lv); if(d==null) return null;
     return {delay:[1100,650,420][lv]*(0.7+Math.random()*0.6), a:{t:'bm', d}}; },
   tag:(s,p)=> s.prog ? s.prog[p.id].score+' 分'+(s.prog[p.id].over?'・卡住':'') : '',
-  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
   render({state:s, myId, send, area, nameOf}){
     if(area._gid!==s.gid){ area._gid=s.gid; area._G={b:s.prog[myId]?.b?.slice()||newBoard(), score:0, over:false}; }
     const G=area._G, playing=s.phase==='playing';

@@ -69,7 +69,6 @@ startApp({ id:'jungle', title:'鬥獸棋', icon:'🐘', minPlayers:2, maxPlayers
     return {i:best[0], j:best[1]};
   },
   tag:(s,p)=> s.side ? (s.side[p.id]==='r'?'🔴 紅方':'🔵 藍方')+'・'+s.board.filter(x=>x&&x[0]===s.side[p.id]).length+' 隻' : '',
-  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
   render({state:s, myId, myTurn, send, area}){
     const sd=s.side[myId]||'r', flip=sd==='b', order=[...Array(63).keys()]; if(flip) order.reverse();
     if(area._sel!=null && !(myTurn && s.board[area._sel] && side(s.board[area._sel])===sd)) area._sel=null;
