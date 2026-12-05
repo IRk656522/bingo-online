@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>小遊戲</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css"><script src="../common/common.js"></script>
+<style>
+.range { text-align:center; font-size:min(14vw,64px); font-weight:900; margin:6px 0; letter-spacing:2px; }
+.range small { font-size:.45em; color:var(--muted); }
+.guessRow { display:flex; gap:8px; } .guessRow input { flex:2; font-size:24px; text-align:center; margin:0; } .guessRow button { flex:1; margin:0; }
+.hist { list-style:none; padding:0; margin:12px 0 0; max-height:240px; overflow:auto; }
+.hist li { padding:6px 10px; border-radius:8px; background:#0f172a; margin:4px 0; display:flex; justify-content:space-between; }
+.hist .hi { color:#f97316; } .hist .lo { color:#60a5fa; } .hist .hit { color:#f87171; font-weight:800; }
+.secret { text-align:center; font-size:20px; margin-top:6px; }
+</style></head><body><script>
+startApp({ id:'guess', title:'終極密碼', icon:'💣', minPlayers:2, maxPlayers:10,
+  rule:'系統偷偷藏一個密碼數字，大家輪流猜。每猜一次，範圍就會縮小。<b>猜中密碼的人就爆炸輸了</b>，其他人都贏！',
+  settingsHtml:'<label class="muted">數字範圍</label><select id="maxSel"><option value="100" selected>1 ～ 100</option><option value="50">1 ～ 50</option><option value="1000">1 ～ 1000</option></select>',
+  readSettings:()=>({max:+document.getElementById('maxSel').value}),
+  init(players, set){ return { lo:1, hi:set.max, _secret:1+Math.floor(Math.random()*set.max), hist:[], moves:0 }; },
+  action(s, pid, a){
+    const g=Math.round(+a.g); if(s.players[s.turn].id!==pid || !(g>=s.lo && g<=s.hi)) return;
+    s.moves++;
+    if(g===s._secret){ s.hist.push({pid,g,r:'hit'}); s.phase='ended'; s.loser=pid; s.secret=g; s.winners=s.players.filter(p=>p.id!==pid).map(p=>p.id); return; }
+    if(g<s._secret){ s.lo=g+1; s.hist.push({pid,g,r:'lo'}); } else { s.hi=g-1; s.hist.push({pid,g,r:'hi'}); }
+    s.turn=(s.turn+1)%s.players.length;
+  },
+  endNote:(s,nameOf)=> s.secret ? `<div class="secret">密碼是 <b style="color:#facc15">${s.secret}</b>，${esc(nameOf(s.loser))} 踩中了 💥</div>` : '',
+  render({state:s, myTurn, send, area, nameOf}){
+    const keep = area.querySelector('#gIn')?.value || '';
+    area.innerHTML=`<div class="range">${s.lo} <small>～</small> ${s.hi}</div>
+      ${s.phase==='playing'?`<div class="guessRow"><input id="gIn" type="number" inputmode="numeric" placeholder="${myTurn?'輸入數字':'等待中'}" ${myTurn?'':'disabled'}><button id="gBtn" ${myTurn?'':'disabled'}>猜！</button></div><div id="gErr" class="muted center" style="min-height:20px"></div>`:''}
+      <ul class="hist">${s.hist.slice().reverse().map(h=>`<li><span>${esc(nameOf(h.pid))} 猜 <b>${h.g}</b></span><span class="${h.r}">${h.r==='hi'?'太大 ⬇':h.r==='lo'?'太小 ⬆':'💥 爆炸'}</span></li>`).join('')}</ul>`;
+    const inp=area.querySelector('#gIn');
+    if(inp){ inp.value=keep;
+      const go=()=>{ const g=+inp.value; if(!(Number.isInteger(g)&&g>=s.lo&&g<=s.hi)){ area.querySelector('#gErr').textContent=`請輸入 ${s.lo}～${s.hi} 之間的整數`; return; } inp.value=''; send({g}); };
+      area.querySelector('#gBtn').onclick=go; inp.onkeydown=e=>{ if(e.key==='Enter') go(); };
+      if(myTurn) inp.focus(); }
+    if(s.phase==='playing') return myTurn ? '👉 輪到你猜！小心別踩到密碼' : null;
+  }
+});
+</script></body></html>

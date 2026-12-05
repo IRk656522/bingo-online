@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>小遊戲</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css"><script src="../common/common.js"></script>
+<style>
+.ttt { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:360px; margin:0 auto; }
+.ttt .c { aspect-ratio:1; background:#0f172a; border:2px solid #334155; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:min(18vw,80px); cursor:pointer; user-select:none; }
+.ttt .c.can:hover { border-color:var(--accent); }
+.ttt .c.last { border-color:#facc15; }
+.ttt .c span { animation:pop .25s cubic-bezier(.2,1.6,.4,1) forwards; opacity:0; transform:scale(.2); }
+</style></head><body><script>
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+startApp({ id:'ttt', title:'井字遊戲', icon:'⭕', minPlayers:2, maxPlayers:2,
+  rule:'兩人輪流在九宮格放 ⭕ 或 ❌，先把自己的三個連成一直線（橫、直、斜）就贏，格子下滿沒人連線就平手。',
+  init(players, _, s){ const first=s.turn; return { board:Array(9).fill(null), moves:0, last:-1,
+      marks:{ [players[first].id]:'⭕', [players[1-first].id]:'❌' } }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid || s.board[a.i]!=null) return;
+    s.board[a.i]=pid; s.moves++; s.last=a.i;
+    const w=LINES.find(l=>l.every(i=>s.board[i]===pid));
+    if(w){ s.phase='ended'; s.winners=[pid]; s.winLine=[w[0],w[2]]; }
+    else if(s.board.every(x=>x!=null)){ s.phase='ended'; s.draw=true; }
+    else s.turn=(s.turn+1)%2;
+  },
+  tag:(s,p)=>s.marks?.[p.id]||'',
+  render({state:s, myId, myTurn, send, area}){
+    area.innerHTML='<div class="lineWrap" style="max-width:360px;margin:0 auto"><div class="ttt">'+s.board.map((pid,i)=>
+      `<div class="c ${!pid&&myTurn?'can':''} ${i===s.last?'last':''}" data-i="${i}">${pid?'<span>'+s.marks[pid]+'</span>':''}</div>`).join('')+'</div></div>';
+    area.querySelectorAll('.c').forEach(c=>c.onclick=()=>{ if(myTurn && !s.board[c.dataset.i]) send({i:+c.dataset.i}); });
+    if(s.winLine){ const w=area.querySelector('.lineWrap'); drawLines(w, w.querySelectorAll('.c'), [s.winLine]); }
+    if(s.phase==='playing') return myTurn ? `👉 輪到你下 ${s.marks[myId]}` : null;
+  }
+});
+</script></body></html>

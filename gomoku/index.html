@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>小遊戲</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css"><script src="../common/common.js"></script>
+<style>
+.gm { display:grid; grid-template-columns:repeat(15,1fr); background:#d8a657; border-radius:8px; padding:4px; width:min(100%,520px); margin:0 auto; touch-action:manipulation; }
+.gm .c { aspect-ratio:1; position:relative; cursor:pointer; }
+.gm .c::before { content:''; position:absolute; left:0; right:0; top:50%; height:1px; background:#5c3d16; }
+.gm .c::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:1px; background:#5c3d16; }
+.gm .c.L::before { left:50%; } .gm .c.R::before { right:50%; } .gm .c.T::after { top:50%; } .gm .c.B::after { bottom:50%; }
+.gm .c.star { background:radial-gradient(circle, #5c3d16 12%, transparent 14%); }
+.gm .s { position:absolute; inset:6%; border-radius:50%; z-index:1; box-shadow:1px 2px 3px rgba(0,0,0,.5); }
+.gm .s.b { background:radial-gradient(circle at 35% 30%, #555, #000 70%); }
+.gm .s.w { background:radial-gradient(circle at 35% 30%, #fff, #cfcfcf 75%); }
+.gm .s.last::after { content:''; position:absolute; inset:35%; border-radius:50%; background:#ef4444; }
+.gm .c.pre .s { opacity:.5; }
+.gmbtn { max-width:520px; margin:10px auto 0; }
+</style></head><body><script>
+const N=15;
+startApp({ id:'gomoku', title:'五子棋', icon:'⚫', minPlayers:2, maxPlayers:2,
+  rule:'兩人輪流下黑白棋，黑棋先下。先把自己的五顆棋連成一直線（橫、直、斜）就贏。手機上點一下先預覽，再按「確定落子」。',
+  init(players, _, s){ const first=s.turn; return { board:Array(N*N).fill(null), moves:0, last:-1,
+      color:{ [players[first].id]:'b', [players[1-first].id]:'w' } }; },
+  action(s, pid, a){
+    const i=a.i; if(s.players[s.turn].id!==pid || s.board[i]!=null || i<0 || i>=N*N) return;
+    s.board[i]=pid; s.moves++; s.last=i;
+    const r=Math.floor(i/N), c=i%N, at=(r,c)=>r>=0&&r<N&&c>=0&&c<N&&s.board[r*N+c]===pid;
+    for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+      let a1=0,b1=0; while(at(r-(a1+1)*dr,c-(a1+1)*dc)) a1++; while(at(r+(b1+1)*dr,c+(b1+1)*dc)) b1++;
+      if(a1+b1+1>=5){ s.phase='ended'; s.winners=[pid]; s.winLine=[(r-a1*dr)*N+(c-a1*dc),(r+b1*dr)*N+(c+b1*dc)]; return; }
+    }
+    if(s.moves>=N*N){ s.phase='ended'; s.draw=true; return; }
+    s.turn=(s.turn+1)%2;
+  },
+  tag:(s,p)=>s.color?.[p.id]==='b'?'⚫ 黑棋':s.color?.[p.id]==='w'?'⚪ 白棋':'',
+  render({state:s, myId, myTurn, send, area}){
+    const pre=area._pre;
+    if(!myTurn || s.board[pre]!=null) area._pre=-1;
+    const mid=[3,7,11];
+    area.innerHTML='<div class="lineWrap" style="width:min(100%,520px);margin:0 auto"><div class="gm">'+s.board.map((pid,i)=>{
+      const r=Math.floor(i/N), c=i%N;
+      const edge=(c===0?' L':'')+(c===N-1?' R':'')+(r===0?' T':'')+(r===N-1?' B':'')+(mid.includes(r)&&mid.includes(c)?' star':'');
+      const col = pid ? s.color[pid] : (i===area._pre ? s.color[myId] : null);
+      return `<div class="c${edge}${!pid&&i===area._pre?' pre':''}" data-i="${i}">${col?`<div class="s ${col}${i===s.last?' last':''}"></div>`:''}</div>`;
+    }).join('')+'</div></div><div class="gmbtn"><button id="placeBtn" '+(myTurn&&area._pre>=0?'':'disabled')+'>確定落子</button></div>';
+    const rerender=()=>this.render({state:s,myId,myTurn,send,area});
+    area.querySelectorAll('.c').forEach(c=>c.onclick=()=>{ const i=+c.dataset.i; if(!myTurn||s.board[i]) return;
+      if(area._pre===i){ area._pre=-1; send({i}); } else { area._pre=i; rerender(); } });
+    area.querySelector('#placeBtn').onclick=()=>{ const i=area._pre; area._pre=-1; send({i}); };
+    area.querySelector('.gmbtn').classList.toggle('hidden', s.phase!=='playing');
+    if(s.winLine){ const w=area.querySelector('.lineWrap'); drawLines(w, w.querySelectorAll('.c'), [s.winLine]); }
+    if(s.phase==='playing') return myTurn ? `👉 輪到你下（${s.color[myId]==='b'?'⚫ 黑棋':'⚪ 白棋'}）` : null;
+  }
+});
+</script></body></html>

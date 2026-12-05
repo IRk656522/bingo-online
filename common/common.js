@@ -1,0 +1,243 @@
+/* 共用：開房間、QR Code、連線同步、結果特效
+   遊戲物件 G：{ id, title, icon, rule, minPlayers, maxPlayers, settingsHtml?, readSettings?(),
+               init(players, settings) -> 欄位, action(state, pid, a), render(ctx) -> 狀態文字, tag?(state, player), endNote?(state) }
+   state 中以 _ 開頭的欄位只留在房主端（例如終極密碼的答案）。 */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function startApp(G){
+  const PREFIX = 'minigame-tw-' + G.id + '-';
+  document.title = G.title;
+  document.body.innerHTML = `
+  <div class="wrap">
+    <div class="topnav"><a href="../">← 遊戲選單</a></div>
+    <h1>${G.icon} ${G.title}</h1>
+    <div id="home" class="card">
+      <label class="muted">你的暱稱</label>
+      <input id="nameInput" maxlength="10" placeholder="輸入暱稱">
+      <button id="createBtn">開房間</button>
+      <div style="height:12px"></div>
+      <label class="muted">或輸入房間代碼加入</label>
+      <input id="codeInput" maxlength="6" placeholder="例如 AB12CD" style="text-transform:uppercase">
+      <button id="joinBtn" class="secondary">加入房間</button>
+      <p id="homeMsg" class="muted center"></p>
+      <div class="muted rule">📖 ${G.rule}</div>
+    </div>
+    <div id="lobby" class="card hidden">
+      <div class="center muted">房間代碼</div>
+      <div class="code" id="roomCode"></div>
+      <div id="qr"></div>
+      <div class="center muted">用手機相機掃描 QR Code 加入</div>
+      <button id="copyBtn" class="secondary">複製邀請連結</button>
+      <div id="hostSettings" class="hidden" style="margin-top:14px">
+        ${G.settingsHtml||''}
+        <button id="startBtn">開始遊戲</button>
+      </div>
+      <p id="waitMsg" class="center muted hidden">等待房主開始遊戲…</p>
+      <div class="muted center" style="margin-top:8px">${G.minPlayers===G.maxPlayers? G.maxPlayers+' 人遊戲' : G.minPlayers+'～'+G.maxPlayers+' 人'}</div>
+      <ul class="players" id="lobbyPlayers"></ul>
+    </div>
+    <div id="game" class="hidden">
+      <div class="card">
+        <div class="status" id="status"></div>
+        <div id="area"></div>
+        <div id="resultBox" class="hidden">
+          <div class="result" id="resultText"></div>
+          <button id="againBtn" class="hidden">再玩一局</button>
+        </div>
+      </div>
+      <div class="card"><div class="muted">玩家</div><ul class="players" id="gamePlayers"></ul></div>
+    </div>
+  </div>
+  <div id="fx" class="hidden"></div>`;
+
+  let peer, isHost=false, myId, roomCode, hostConn, state=null, view=null, fxShownFor=null;
+  const conns = {};
+  $('nameInput').value = localStorage.getItem('bingoName') || '';
+
+  const show = id => ['home','lobby','game'].forEach(s=>$(s).classList.toggle('hidden', s!==id));
+  const genCode = () => { const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({length:6},()=>c[Math.floor(Math.random()*c.length)]).join(''); };
+  const getName = () => { const n=$('nameInput').value.trim(); if(!n){ $('homeMsg').textContent='請先輸入暱稱'; return null; } localStorage.setItem('bingoName',n); return n; };
+  const nameOf = id => (view.players.find(p=>p.id===id)||{}).name || '?';
+  const inviteUrl = () => location.origin + location.pathname + '?room=' + roomCode;
+  const pub = s => JSON.parse(JSON.stringify(s, (k,v)=> k.startsWith('_') ? undefined : v));
+
+  /* 房主 */
+  function createRoom(){
+    const name=getName(); if(!name) return;
+    roomCode=genCode(); isHost=true; $('homeMsg').textContent='建立中…';
+    peer = new Peer(PREFIX+roomCode);
+    peer.on('open', id => { myId=id; state={ phase:'lobby', players:[{id,name}], winners:[], draw:false, turn:0 }; broadcast(); });
+    peer.on('error', e => { if(e.type==='unavailable-id'){ peer.destroy(); createRoom(); } else $('homeMsg').textContent='連線錯誤：'+e.type; });
+    peer.on('connection', conn => {
+      conn.on('data', msg => hostHandle(conn.peer, msg, conn));
+      conn.on('close', () => leave(conn.peer));
+    });
+  }
+  function hostHandle(pid, msg, conn){
+    if(msg.type==='join'){
+      if(state.phase!=='lobby'){ conn.send({type:'reject', reason:'遊戲已開始，請等下一局'}); return; }
+      if(state.players.length>=G.maxPlayers && !state.players.find(p=>p.id===pid)){ conn.send({type:'reject', reason:'房間已滿'}); return; }
+      conns[pid]=conn;
+      if(!state.players.find(p=>p.id===pid)) state.players.push({id:pid, name:msg.name});
+      broadcast();
+    } else if(msg.type==='act') doAction(pid, msg.a);
+  }
+  function doAction(pid, a){ if(state.phase==='playing'){ G.action(state, pid, a); broadcast(); } }
+  function leave(pid){
+    delete conns[pid];
+    const idx = state.players.findIndex(p=>p.id===pid); if(idx<0) return;
+    state.players.splice(idx,1);
+    if(state.phase==='playing'){
+      if(idx<state.turn) state.turn--;
+      if(state.players.length) state.turn %= state.players.length;
+      if(state.players.length < G.minPlayers){ state.phase='ended'; state.winners=state.players.map(p=>p.id); state.note='對手離開了'; }
+    }
+    broadcast();
+  }
+  function startGame(){
+    if(state.players.length < G.minPlayers){ alert(`至少要 ${G.minPlayers} 人才能開始`); return; }
+    const settings = G.readSettings ? G.readSettings() : {};
+    for(const k of Object.keys(state)) if(!['players'].includes(k)) delete state[k];
+    Object.assign(state, { phase:'playing', winners:[], draw:false, note:'', turn:Math.floor(Math.random()*state.players.length) });
+    Object.assign(state, G.init(state.players, settings, state));
+    broadcast();
+  }
+  function broadcast(){
+    const p = pub(state);
+    for(const c of Object.values(conns)) if(c.open) c.send({type:'state', state:p});
+    view = p; render();
+  }
+
+  /* 玩家 */
+  function joinRoom(code){
+    const name=getName(); if(!name) return;
+    code=(code||'').trim().toUpperCase();
+    if(code.length!==6){ $('homeMsg').textContent='請輸入 6 碼房間代碼'; return; }
+    roomCode=code; isHost=false; $('homeMsg').textContent='連線中…';
+    peer = new Peer();
+    peer.on('open', id => {
+      myId=id;
+      hostConn = peer.connect(PREFIX+code, {reliable:true});
+      const timer = setTimeout(()=>{ $('homeMsg').textContent='找不到房間，請確認代碼'; }, 8000);
+      hostConn.on('open', () => { clearTimeout(timer); hostConn.send({type:'join', name}); });
+      hostConn.on('data', msg => {
+        if(msg.type==='state'){ view=msg.state; render(); }
+        else if(msg.type==='reject'){ $('homeMsg').textContent=msg.reason; show('home'); }
+      });
+      hostConn.on('close', () => { alert('與房主的連線中斷了'); location.href=location.pathname; });
+    });
+    peer.on('error', e => { $('homeMsg').textContent = e.type==='peer-unavailable' ? '找不到房間，請確認代碼' : '連線錯誤：'+e.type; });
+  }
+  function send(a){ if(isHost) doAction(myId, a); else hostConn.send({type:'act', a}); }
+
+  /* 畫面 */
+  function render(){
+    if(!view) return;
+    if(view.phase==='lobby'){
+      fxStop?.();
+      if($('lobby').classList.contains('hidden')){
+        show('lobby'); $('roomCode').textContent=roomCode;
+        const qr=qrcode(0,'M'); qr.addData(inviteUrl()); qr.make(); $('qr').innerHTML=qr.createImgTag(6,0);
+        $('hostSettings').classList.toggle('hidden', !isHost); $('waitMsg').classList.toggle('hidden', isHost);
+      }
+      $('lobbyPlayers').innerHTML = view.players.map((p,i)=>`<li>${esc(p.name)}${p.id===myId?'（你）':''}<span class="badge">${i===0?'房主':'玩家'}</span></li>`).join('');
+      return;
+    }
+    show('game');
+    const myTurn = view.phase==='playing' && view.players[view.turn]?.id===myId;
+    const st = G.render({ state:view, myId, myTurn, send, area:$('area'), nameOf });
+    $('gamePlayers').innerHTML = view.players.map((p,i)=>`<li class="${view.phase==='playing'&&i===view.turn?'turn':''}">${esc(p.name)}${p.id===myId?'（你）':''}${view.winners.includes(p.id)?' 🏆':''}<span class="badge">${G.tag?G.tag(view,p):''}</span></li>`).join('');
+    if(view.phase==='playing'){
+      fxShownFor=null; $('resultBox').classList.add('hidden');
+      $('status').textContent = st || (myTurn ? '👉 輪到你了！' : `等待 ${nameOf(view.players[view.turn]?.id)}…`);
+      return;
+    }
+    $('status').textContent='遊戲結束';
+    $('resultBox').classList.remove('hidden'); $('againBtn').classList.toggle('hidden', !isHost);
+    const iWin = view.winners.includes(myId);
+    const note = (G.endNote ? G.endNote(view, nameOf) : '') + (view.note ? `<div class="muted">${esc(view.note)}</div>` : '');
+    $('resultText').innerHTML = view.draw ? `🤝 平手！${note}`
+      : iWin ? `<span class="win">🏆 你贏了！</span>${note}`
+      : `<span class="lose">😢 你輸了</span><div class="muted" style="font-size:16px;margin-top:6px">贏家：${esc(view.winners.map(nameOf).join('、'))}</div>${note}`;
+    const key = JSON.stringify([view.winners, view.draw, view.moves]);
+    if(fxShownFor!==key){ fxShownFor=key; view.draw ? drawFx() : iWin ? celebrate() : explode(); }
+  }
+
+  addEventListener('resize', () => view && view.phase!=='lobby' && render());
+  $('createBtn').onclick = createRoom;
+  $('joinBtn').onclick = () => joinRoom($('codeInput').value);
+  $('startBtn').onclick = startGame;
+  $('againBtn').onclick = () => { fxStop?.(); for(const k of Object.keys(state)) if(k!=='players') delete state[k]; Object.assign(state,{phase:'lobby',winners:[],draw:false,turn:0}); broadcast(); };
+  $('copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(inviteUrl()); $('copyBtn').textContent='已複製！'; } catch { prompt('複製這個連結', inviteUrl()); } };
+  const qRoom = new URLSearchParams(location.search).get('room');
+  if(qRoom){ $('codeInput').value=qRoom.toUpperCase(); $('createBtn').classList.add('hidden'); $('homeMsg').textContent='輸入暱稱後按「加入房間」'; if($('nameInput').value) joinRoom(qRoom); }
+}
+
+/* 在格子上畫連線直線：wrap 需 class="lineWrap"，cells 為格子元素陣列，lines 為 [起點索引, 終點索引] 陣列 */
+function drawLines(wrap, cells, lines){
+  let svg = wrap.querySelector('.lineSvg');
+  if(!svg){ wrap.insertAdjacentHTML('beforeend','<svg class="lineSvg"></svg>'); svg = wrap.querySelector('.lineSvg'); }
+  const key = JSON.stringify(lines); if(svg.dataset.k===key && svg.dataset.w==wrap.offsetWidth) return;
+  svg.dataset.k = key; svg.dataset.w = wrap.offsetWidth;
+  svg.innerHTML = lines.map(([i,j])=>{
+    const a=cells[i], b=cells[j];
+    const x1=a.offsetLeft+a.offsetWidth/2, y1=a.offsetTop+a.offsetHeight/2, x2=b.offsetLeft+b.offsetWidth/2, y2=b.offsetTop+b.offsetHeight/2;
+    const dx=(x2-x1)*.08, dy=(y2-y1)*.08;
+    return `<line x1="${x1-dx}" y1="${y1-dy}" x2="${x2+dx}" y2="${y2+dy}"/>`;
+  }).join('');
+}
+
+/* 特效 */
+let fxStop = null;
+function openFx(html){
+  const fx=$('fx'); fx.innerHTML='<canvas></canvas>'+html+'<div class="tapHint">點一下關閉</div>'; fx.classList.remove('hidden');
+  const cv=fx.querySelector('canvas'); cv.width=innerWidth*devicePixelRatio; cv.height=innerHeight*devicePixelRatio;
+  const ctx=cv.getContext('2d'); ctx.scale(devicePixelRatio,devicePixelRatio);
+  const parts=[]; let run=true;
+  (function loop(){
+    if(!run) return;
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    for(let i=parts.length-1;i>=0;i--){ const p=parts[i];
+      p.vy+=p.g; p.vx*=.985; p.vy*=.985; p.x+=p.vx; p.y+=p.vy; p.life--;
+      if(p.life<=0){ parts.splice(i,1); continue; }
+      ctx.globalAlpha=Math.min(1,p.life/30); ctx.fillStyle=p.c;
+      if(p.t){ ctx.font=p.s+'px serif'; ctx.fillText(p.t,p.x,p.y); } else { ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,7); ctx.fill(); } }
+    ctx.globalAlpha=1; requestAnimationFrame(loop);
+  })();
+  fxStop = () => { run=false; fx.classList.add('hidden'); fx.innerHTML=''; fxStop=null; };
+  fx.onclick = () => fxStop?.();
+  return parts;
+}
+function burst(parts,x,y,colors,n=70,speed=7,size=3){
+  for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2, v=Math.random()*speed;
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g:.08,life:60+Math.random()*50,s:size*(.5+Math.random()),c:colors[Math.floor(Math.random()*colors.length)]}); }
+}
+function celebrate(){
+  const parts=openFx('<div class="bigText win">獲勝</div>');
+  setTimeout(()=>$('fx').querySelector('.bigText')?.classList.add('show'),200);
+  const W=innerWidth,H=innerHeight,cols=['#ef4444','#facc15','#f97316','#fde047','#fff','#22c55e','#60a5fa'];
+  let t=0; const iv=setInterval(()=>{
+    if($('fx').classList.contains('hidden')||t++>40){ clearInterval(iv); return; }
+    burst(parts,W*(.1+Math.random()*.8),H*(.1+Math.random()*.45),cols,80,7,3);
+    for(let k=0;k<2;k++){ const x=Math.random()*W;
+      parts.push({x,y:H+20,vx:(Math.random()-.5)*4,vy:-(10+Math.random()*6),g:.25,life:90,s:34,t:'🧨',c:'#fff'});
+      burst(parts,x,H-10,['#facc15','#fff','#ef4444'],25,5,2); }
+  },250);
+}
+function explode(){
+  const parts=openFx('<div class="bomb">💣</div><div class="bigText lose">失敗</div>');
+  const W=innerWidth,H=innerHeight;
+  setTimeout(()=>{
+    const fx=$('fx'); if(fx.classList.contains('hidden')) return;
+    fx.querySelector('.bomb')?.classList.add('boom'); fx.insertAdjacentHTML('beforeend','<div class="flash"></div>');
+    document.body.classList.add('shakeScreen'); setTimeout(()=>document.body.classList.remove('shakeScreen'),600);
+    burst(parts,W/2,H/2,['#f97316','#ef4444','#facc15','#fff','#57534e','#292524'],220,16,6);
+    for(let i=0;i<14;i++){ const a=Math.random()*7; parts.push({x:W/2,y:H/2,vx:Math.cos(a)*9,vy:Math.sin(a)*9,g:.15,life:80,s:40,t:'💥',c:'#fff'}); }
+    setTimeout(()=>fx.querySelector('.bigText')?.classList.add('show'),350);
+  },1300);
+}
+function drawFx(){
+  openFx('<div class="bigText draw">平手</div>');
+  setTimeout(()=>$('fx').querySelector('.bigText')?.classList.add('show'),100);
+}

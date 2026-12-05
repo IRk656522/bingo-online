@@ -1,0 +1,50 @@
+:root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --me:#22c55e; --other:#f97316; --accent:#6366f1; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body { margin:0; font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; justify-content:center; }
+.wrap { width:100%; max-width:560px; padding:16px; }
+.topnav a { color:var(--muted); text-decoration:none; font-size:14px; }
+h1 { text-align:center; margin:8px 0 16px; font-size:28px; }
+.card { background:var(--card); border-radius:14px; padding:16px; margin-bottom:14px; }
+input, select { width:100%; padding:12px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:var(--text); font-size:16px; margin:6px 0 12px; }
+button { width:100%; padding:13px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:17px; font-weight:600; cursor:pointer; margin-top:6px; }
+button.secondary { background:#334155; }
+button:disabled { opacity:.45; cursor:not-allowed; }
+.hidden { display:none !important; }
+.center { text-align:center; }
+.muted { color:var(--muted); font-size:14px; }
+.code { font-size:34px; letter-spacing:6px; font-weight:800; text-align:center; margin:6px 0; }
+#qr { display:flex; justify-content:center; margin:10px 0; }
+#qr img { background:#fff; padding:8px; border-radius:10px; width:200px; height:200px; image-rendering:pixelated; }
+.players { list-style:none; padding:0; margin:8px 0 0; }
+.players li { padding:8px 10px; border-radius:8px; background:#0f172a; margin:5px 0; display:flex; justify-content:space-between; align-items:center; }
+.players li.turn { outline:2px solid var(--accent); }
+.badge { font-size:12px; padding:2px 8px; border-radius:99px; background:#334155; }
+.status { text-align:center; font-size:18px; font-weight:700; min-height:26px; margin-bottom:10px; }
+.result { font-size:24px; font-weight:800; text-align:center; padding:12px 0 4px; }
+.win { color:#facc15; } .lose { color:#f87171; }
+.rule { margin-top:14px; line-height:1.6; }
+
+/* 連線直線 */
+.lineWrap { position:relative; }
+.lineSvg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
+.lineSvg line { stroke:#facc15; stroke-width:7; stroke-linecap:round; opacity:.85; filter:drop-shadow(0 0 4px #000); stroke-dasharray:3000; stroke-dashoffset:3000; animation:draw .6s ease-out forwards; }
+@keyframes draw { to { stroke-dashoffset:0; } }
+
+/* 特效 */
+#fx { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; flex-direction:column; background:rgba(0,0,0,.55); }
+#fx canvas { position:absolute; inset:0; width:100%; height:100%; }
+.bigText { position:relative; font-size:min(28vw,180px); font-weight:900; letter-spacing:8px; opacity:0; transform:scale(.2); }
+.bigText.show { animation:pop .6s cubic-bezier(.2,1.6,.4,1) forwards; }
+.bigText.win { color:#facc15; text-shadow:0 0 30px #f97316, 0 6px 0 #b91c1c; }
+.bigText.lose { color:#f87171; text-shadow:0 0 30px #000, 0 6px 0 #450a0a; }
+.bigText.draw { color:#e2e8f0; text-shadow:0 0 30px #6366f1; }
+@keyframes pop { to { opacity:1; transform:scale(1); } }
+.bomb { position:absolute; font-size:min(55vw,320px); animation:shake .12s infinite; }
+.bomb.boom { animation:boom .35s forwards; }
+@keyframes shake { 0%{transform:translate(0,0) rotate(-4deg) scale(1)} 50%{transform:translate(4px,-3px) rotate(4deg) scale(1.06)} 100%{transform:translate(-3px,2px) rotate(-3deg) scale(1)} }
+@keyframes boom { to { transform:scale(3); opacity:0; } }
+.flash { position:absolute; inset:0; background:#fff; animation:flash .5s forwards; }
+@keyframes flash { from{opacity:1} to{opacity:0} }
+.shakeScreen { animation:scr .5s; }
+@keyframes scr { 0%,100%{transform:none} 20%{transform:translate(-14px,8px)} 40%{transform:translate(12px,-10px)} 60%{transform:translate(-8px,6px)} 80%{transform:translate(6px,-4px)} }
+.tapHint { position:relative; color:#fff; opacity:.7; margin-top:20px; font-size:16px; }
