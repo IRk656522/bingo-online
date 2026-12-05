@@ -34,6 +34,24 @@ startApp({ id:'gomoku', title:'五子棋', icon:'⚫', minPlayers:2, maxPlayers:
     if(s.moves>=N*N){ s.phase='ended'; s.draw=true; return; }
     s.turn=(s.turn+1)%2;
   },
+  ai(s, me, lv){
+    const b=s.board, opp=s.players.find(p=>p.id!==me).id, D=[[0,1],[1,0],[1,1],[1,-1]];
+    const val=(cnt,open)=> cnt>=5?1e6 : cnt===4?(open===2?1e5:open===1?1e4:0) : cnt===3?(open===2?5e3:open===1?400:0) : cnt===2?(open===2?200:open===1?30:0) : (open===2?10:open);
+    const score=(i,pid)=>{ const r=Math.floor(i/N), c=i%N; let t=0;
+      for(const [dr,dc] of D){ let cnt=1, open=0;
+        for(const sg of [1,-1]){ let k=1; for(;;){ const rr=r+sg*k*dr, cc=c+sg*k*dc; if(rr<0||rr>=N||cc<0||cc>=N) break;
+          const v=b[rr*N+cc]; if(v===pid){ cnt++; k++; continue; } if(v==null) open++; break; } }
+        t+=val(cnt,open); } return t; };
+    const cand=[]; for(let i=0;i<N*N;i++){ if(b[i]!=null) continue; const r=Math.floor(i/N), c=i%N; let near=false;
+      for(let dr=-2;dr<=2&&!near;dr++) for(let dc=-2;dc<=2;dc++){ const rr=r+dr, cc=c+dc; if(rr>=0&&rr<N&&cc>=0&&cc<N&&b[rr*N+cc]!=null){ near=true; break; } }
+      if(near) cand.push(i); }
+    if(!cand.length) return {i:7*N+7};
+    const w=[0.35,0.75,1][lv];
+    const list=cand.map(i=>({i, v:score(i,me)*1.05 + score(i,opp)*w + Math.random()*(lv===2?1:20)})).sort((x,y)=>y.v-x.v);
+    if(lv===0) return {i: list[Math.floor(Math.random()*Math.min(6,list.length))].i};
+    if(lv===1 && Math.random()<.3) return {i: list[Math.floor(Math.random()*Math.min(3,list.length))].i};
+    return {i:list[0].i};
+  },
   tag:(s,p)=>s.color?.[p.id]==='b'?'⚫ 黑棋':s.color?.[p.id]==='w'?'⚪ 白棋':'',
   render({state:s, myId, myTurn, send, area}){
     const pre=area._pre;

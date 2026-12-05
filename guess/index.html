@@ -25,6 +25,12 @@ startApp({ id:'guess', title:'終極密碼', icon:'💣', minPlayers:2, maxPlaye
     if(g<s._secret){ s.lo=g+1; s.hist.push({pid,g,r:'lo'}); } else { s.hi=g-1; s.hist.push({pid,g,r:'hi'}); }
     s.turn=(s.turn+1)%s.players.length;
   },
+  ai(s, me, lv){
+    const lo=s.lo, hi=s.hi, n=hi-lo+1, r=Math.random();
+    if(lv===0) return {g: lo+Math.floor(r*n)};
+    if(lv===1) return {g: Math.min(hi, lo+Math.floor(n*.25+r*n*.5))};
+    return {g: Math.floor((lo+hi)/2)};
+  },
   endNote:(s,nameOf)=> s.secret ? `<div class="secret">密碼是 <b style="color:#facc15">${s.secret}</b>，${esc(nameOf(s.loser))} 踩中了 💥</div>` : '',
   render({state:s, myTurn, send, area, nameOf}){
     const keep = area.querySelector('#gIn')?.value || '';

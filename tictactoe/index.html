@@ -24,6 +24,19 @@ startApp({ id:'ttt', title:'井字遊戲', icon:'⭕', minPlayers:2, maxPlayers:
     else if(s.board.every(x=>x!=null)){ s.phase='ended'; s.draw=true; }
     else s.turn=(s.turn+1)%2;
   },
+  ai(s, me, lv){
+    const b=s.board.slice(), opp=s.players.find(p=>p.id!==me).id, empty=b.map((x,i)=>x==null?i:-1).filter(i=>i>=0);
+    const rnd=a=>a[Math.floor(Math.random()*a.length)];
+    const winAt=p=>empty.find(i=>{ b[i]=p; const w=LINES.some(l=>l.every(k=>b[k]===p)); b[i]=null; return w; });
+    if(lv===0) return {i: Math.random()<.4 && winAt(me)!==undefined ? winAt(me) : rnd(empty)};
+    if(lv===1){ const w=winAt(me); if(w!==undefined) return {i:w}; const bl=winAt(opp); if(bl!==undefined && Math.random()<.85) return {i:bl};
+      return {i: b[4]==null && Math.random()<.5 ? 4 : rnd(empty)}; }
+    const win=p=>LINES.some(l=>l.every(k=>b[k]===p));
+    const mm=(turnMe,d)=>{ if(win(me)) return 10-d; if(win(opp)) return d-10; if(b.every(x=>x!=null)) return 0;
+      let best=turnMe?-99:99; for(let i=0;i<9;i++) if(b[i]==null){ b[i]=turnMe?me:opp; const v=mm(!turnMe,d+1); b[i]=null; best=turnMe?Math.max(best,v):Math.min(best,v); } return best; };
+    let bi=empty[0], bv=-99; for(const i of empty){ b[i]=me; const v=mm(false,1); b[i]=null; if(v>bv||(v===bv&&Math.random()<.35)){ bv=v; bi=i; } }
+    return {i:bi};
+  },
   tag:(s,p)=>s.marks?.[p.id]||'',
   render({state:s, myId, myTurn, send, area}){
     area.innerHTML='<div class="lineWrap" style="max-width:360px;margin:0 auto"><div class="ttt">'+s.board.map((pid,i)=>
