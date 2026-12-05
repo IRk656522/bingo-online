@@ -87,7 +87,7 @@ function startApp(G){
   function startSolo(){
     const name=getName(); if(!name) return;
     solo=true; isHost=true; myId='me';
-    state={ phase:'lobby', players:[{id:'me',name},{id:'bot',name:'電腦🤖',bot:true}], winners:[], draw:false, turn:0 };
+    state={ phase:'lobby', players:[{id:'me',name},...Array.from({length:Math.max(1,G.defBots??1)},(_,i)=>({id:'bot'+(i||''),name:'電腦🤖',bot:true}))], winners:[], draw:false, turn:0 };
     broadcast();
   }
   function botMove(){
@@ -120,10 +120,10 @@ function startApp(G){
     broadcast();
   }
   function startGame(){
-    if(state.players.length < G.minPlayers){ alert(`至少要 ${G.minPlayers} 人才能開始`); return; }
     const settings = G.readSettings ? G.readSettings() : {};
     if(solo){ level=+$('diffSel').value; const nb=$('botSel')?+$('botSel').value:1;
       state.players=[state.players[0], ...Array.from({length:nb},(_,i)=>({id:'bot'+(i||''), name:`電腦${nb>1?'ABCDEFG'[i]:''}🤖（${LV[level]}）`, bot:true}))]; }
+    if(state.players.length < G.minPlayers){ alert(`至少要 ${G.minPlayers} 人才能開始`); return; }
     for(const k of Object.keys(state)) if(!['players'].includes(k)) delete state[k];
     Object.assign(state, { phase:'playing', winners:[], draw:false, note:'', turn:Math.floor(Math.random()*state.players.length) });
     Object.assign(state, G.init(state.players, settings, state));
