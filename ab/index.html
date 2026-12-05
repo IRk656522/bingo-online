@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>猜數字 1A2B</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=6"><script src="../common/common.js?v=6"></script>
+<style>
+.ans { text-align:center; font-size:min(12vw,54px); font-weight:900; letter-spacing:10px; margin:4px 0 10px; }
+.slots { display:flex; justify-content:center; gap:8px; margin-bottom:10px; }
+.slots div { width:min(16vw,64px); aspect-ratio:1; border-radius:12px; background:#0f172a; border:2px solid #334155; display:flex; align-items:center; justify-content:center; font-size:min(9vw,36px); font-weight:800; }
+.slots div.on { border-color:var(--accent); }
+.pad { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+.pad button { margin:0; padding:12px 0; font-size:20px; background:#334155; }
+.pad button.used { opacity:.3; }
+.pad .wide { grid-column:span 2; }
+.hist { list-style:none; padding:0; margin:12px 0 0; max-height:260px; overflow:auto; }
+.hist li { padding:7px 10px; border-radius:8px; background:#0f172a; margin:4px 0; display:flex; justify-content:space-between; align-items:center; }
+.hist .g { font-size:20px; font-weight:800; letter-spacing:4px; }
+.hist .r b { color:#22c55e; } .hist .r i { color:#f97316; font-style:normal; font-weight:700; }
+.hist li.mine { outline:1px solid #6366f1; }
+</style></head><body><script>
+const score=(sec,g)=>{ let a=0,b=0; for(let i=0;i<g.length;i++){ if(g[i]===sec[i]) a++; else if(sec.includes(g[i])) b++; } return [a,b]; };
+const allNums=L=>{ const out=[]; const rec=(s)=>{ if(s.length===L){ out.push(s); return; } for(let d=0;d<10;d++) if(!s.includes(d)) rec(s+d); }; rec(''); return out; };
+const valid=(g,L)=>new RegExp('^\\d{'+L+'}$').test(g) && new Set(g).size===L;
+startApp({ id:'ab', title:'猜數字 1A2B', icon:'🔢', minPlayers:2, maxPlayers:8,
+  rule:'系統藏一組<b>數字不重複</b>的密碼（例如 4 位數 0~9）。大家輪流猜，每次會告訴你結果：<b>A</b> = 數字對、位置也對；<b>B</b> = 數字對、但位置不對。例如密碼 1234、猜 1350 → 1A1B。所有人的結果大家都看得到，最先猜到全中（4A）的人獲勝！',
+  settingsHtml:'<label class="muted">位數</label><select id="lenSel"><option value="4" selected>4 位數</option><option value="3">3 位數（較簡單）</option></select>',
+  readSettings:()=>({len:+document.getElementById('lenSel').value}),
+  init(players, set){ const all=allNums(set.len); return { len:set.len, _secret:all[Math.floor(Math.random()*all.length)], hist:[], moves:0 }; },
+  action(s, pid, a){
+    const g=String(a.g||''); if(s.players[s.turn].id!==pid || !valid(g,s.len)) return;
+    const [A,B]=score(s._secret,g); s.hist.push({pid,g,a:A,b:B}); s.moves++;
+    if(A===s.len){ s.phase='ended'; s.winners=[pid]; s.secret=s._secret; return; }
+    s.turn=(s.turn+1)%s.players.length;
+  },
+  // 電腦只用大家猜過的結果推理，看不到答案
+  ai(s, me, lv){
+    const all=allNums(s.len), rnd=a=>a[Math.floor(Math.random()*a.length)];
+    const hist = lv===0 ? s.hist.filter(h=>Math.random()<.5) : s.hist;   // 簡單：只記得一半的線索
+    const cand=all.filter(c=>hist.every(h=>{ const [A,B]=score(c,h.g); return A===h.a && B===h.b; }));
+    const pool=cand.length?cand:all;
+    if(lv<2 || pool.length<=2) return {g:rnd(pool)};
+    // 困難：挑一個能把剩下可能性切得最平均的猜法（最壞情況最少）
+    const sample=(a,n)=>a.length<=n?a:Array.from({length:n},()=>rnd(a));
+    const targets=sample(pool,500), tries=sample(pool,120);
+    let best=tries[0], bestW=1e9;
+    for(const t of tries){ const m={}; let w=0; for(const c of targets){ const k=score(c,t).join(); m[k]=(m[k]||0)+1; if(m[k]>w) w=m[k]; } if(w<bestW){ bestW=w; best=t; } }
+    return {g:best};
+  },
+  tag:(s,p)=> s.hist ? s.hist.filter(h=>h.pid===p.id).length+' 次' : '',
+  endNote:(s,nameOf)=> s.secret ? `<div class="muted" style="font-size:18px;margin-top:6px">密碼是 <b style="color:#facc15;letter-spacing:3px">${s.secret}</b>，共猜了 ${s.moves} 次</div>` : '',
+  render({state:s, myId, myTurn, send, area, nameOf}){
+    let cur = area._cur || '';
+    if(!myTurn) cur='';
+    area._cur=cur;
+    const draw=()=>this.render({state:s,myId,myTurn,send,area,nameOf});
+    const slots=Array.from({length:s.len},(_,i)=>`<div class="${i===cur.length&&myTurn?'on':''}">${cur[i]??''}</div>`).join('');
+    const pad = s.phase==='playing' ? `<div class="slots">${slots}</div><div class="pad">${[1,2,3,4,5,6,7,8,9,0].map(d=>`<button data-d="${d}" class="${cur.includes(d)?'used':''}" ${myTurn?'':'disabled'}>${d}</button>`).join('')}
+      <button data-k="del" class="wide" ${myTurn?'':'disabled'}>⌫ 刪除</button><button data-k="go" class="wide" style="background:var(--accent)" ${myTurn&&cur.length===s.len?'':'disabled'}>猜！</button><button data-k="clr" ${myTurn?'':'disabled'}>清除</button></div>` : '';
+    area.innerHTML = pad + `<ul class="hist">${s.hist.slice().reverse().map(h=>`<li class="${h.pid===myId?'mine':''}"><span>${esc(nameOf(h.pid))}</span><span class="g">${h.g}</span><span class="r"><b>${h.a}A</b> <i>${h.b}B</i></span></li>`).join('') || '<li class="muted" style="justify-content:center">還沒有人猜</li>'}</ul>`;
+    area.querySelectorAll('.pad button').forEach(btn=>btn.onclick=()=>{
+      const d=btn.dataset.d, k=btn.dataset.k;
+      if(d!=null){ if(cur.length<s.len && !cur.includes(d)) area._cur=cur+d; }
+      else if(k==='del') area._cur=cur.slice(0,-1);
+      else if(k==='clr') area._cur='';
+      else if(k==='go' && valid(cur,s.len)){ area._cur=''; send({g:cur}); return; }
+      draw();
+    });
+    if(s.phase==='playing') return myTurn ? `👉 輪到你猜（${s.len} 位數，數字不重複）` : null;
+  }
+});
+</script></body></html>
