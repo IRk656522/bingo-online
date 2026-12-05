@@ -102,7 +102,7 @@ startApp({ id:'draw', title:'你畫我猜', icon:'🎨', minPlayers:2, maxPlayer
         cv.addEventListener('pointerdown',e=>{ e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(_){}
           const [x,y]=pt(e); area._cur={c:area._col, w:area._col==='#fff'?30:area._w, p:[x,y,x,y]}; last=Date.now(); area._paint(); });
         cv.addEventListener('pointermove',e=>{ const c=area._cur; if(!c) return; e.preventDefault();
-          const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e]; for(const ev of evs){ const [x,y]=pt(ev); c.p.push(x,y); }
+          let evs=e.getCoalescedEvents?e.getCoalescedEvents():[]; if(!evs||!evs.length) evs=[e]; for(const ev of evs){ const [x,y]=pt(ev); c.p.push(x,y); }
           area._paint(); if(Date.now()-last>300 || c.p.length>380){ last=Date.now(); flush(false); } });
         ['pointerup','pointercancel','pointerleave'].forEach(t=>cv.addEventListener(t,()=>flush(true)));
         cv.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
