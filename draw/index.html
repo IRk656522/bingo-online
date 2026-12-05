@@ -43,7 +43,7 @@ const WORDS=[...Object.keys(LIB),'長頸鹿','大象','企鵝','兔子','蝴蝶'
 const COLS=['#111','#ef4444','#2563eb','#16a34a','#eab308','#a855f7','#fff'];
 const ROUND=75;
 startApp({ id:'draw', title:'你畫我猜', icon:'🎨', minPlayers:2, maxPlayers:8, maxBots:5, defBots:2,
-  rule:'大家輪流當畫家。畫家會拿到一個題目，在畫布上畫出來（不能寫字！），其他人在下面輸入答案搶答。<b>越快猜對分數越高</b>，畫家也會因為有人猜對而得分。每人都畫完一輪後，分數最高的人獲勝！',
+  rule:'大家輪流當畫家。畫家會拿到一個題目，在畫布上畫出來（不能寫字！），其他人在下面輸入答案搶答。<b>越快猜對分數越高</b>，畫家也會因為有人猜對而得分。每人都畫完一輪後，分數最高的人獲勝！<br>👉 現場有白板？用 <a href="../drawtopic/" style="color:#a5b4fc">出題機版</a> 只出題、計時、記分。',
   init(players, _, s){ s.turn=0; const st={ score:Object.fromEntries(players.map(p=>[p.id,0])), drawn:0, moves:0 }; return st; },
   _newRound(s, ctx){ const d=s.players[s.turn], pool=d.bot?Object.keys(LIB):WORDS, used=new Set(s._used||[]);
     let w; do { w=pool[Math.floor(Math.random()*pool.length)]; } while(used.has(w) && used.size<pool.length); s._used=[...used,w];
