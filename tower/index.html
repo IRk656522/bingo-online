@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=17"><script src="../common/common.js?v=17"></script>
+<style>
+.tw { display:flex; gap:10px; justify-content:center; }
+.tw canvas { width:min(70vw,330px); aspect-ratio:300/480; border-radius:10px; display:block; touch-action:manipulation; cursor:pointer; image-rendering:pixelated; }
+.board { min-width:90px; font-size:13px; } .board div { background:#0f172a; border-radius:8px; padding:5px 7px; margin-bottom:5px; } .board div.dead { opacity:.5; } .board b { font-size:17px; }
+.big { font-size:20px; padding:14px; margin-top:10px; }
+.best { text-align:center; color:var(--muted); font-size:13px; margin-top:6px; }
+</style></head><body><script>
+const CW=300, CH=480, FH=22, W0=170;
+const ZONES=[[0,'大廳','#64748b'],[5,'便利商店','#f97316'],[12,'辦公室','#3b82f6'],[25,'健身房','#22c55e'],[40,'飯店','#a855f7'],[60,'空中花園','#10b981'],[85,'雲端塔','#e2e8f0'],[120,'太空站','#facc15']];
+const zoneOf=f=>{ let z=ZONES[0]; for(const x of ZONES) if(f>=x[0]) z=x; return z; };
+const RANK=f=> f<10?'🏚 平房': f<20?'🏠 公寓': f<35?'🏢 大樓': f<55?'🏙 摩天樓': f<80?'🗼 地標': '🚀 通天塔';
+const gauss=()=>{ let u=0,v=0; while(!u) u=Math.random(); v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+startApp({ id:'tower', title:'蓋大樓', icon:'🏗️', minPlayers:1, maxPlayers:8, minBots:0, maxBots:5, defBots:1,
+  rule:'新的樓層會在頂端左右來回移動，看準時機<b>點畫面（或按空白鍵）讓它落下</b>。只有跟下面那層重疊的部分會留下來，<b>沒對準的部分會被切掉</b>，樓層會越來越窄；<b>完美對齊</b>寬度不變，連續 3 次完美還會變寬！完全沒對到就倒塌。大家同時開始蓋，<b>蓋最高的人獲勝</b>。越往上移動越快，會經過便利商店、辦公室、飯店…一路蓋到太空！',
+  init(players){ const prog={}, _B={}; players.forEach(p=>{ prog[p.id]={f:0, alive:true}; if(p.bot) _B[p.id]={w:W0, f:0, perf:0}; }); return { prog, _B, gid:Math.random(), moves:0 }; },
+  _check(s){ if(Object.values(s.prog).some(p=>p.alive)) return; const m=Math.max(...Object.values(s.prog).map(p=>p.f));
+    s.phase='ended'; s.winners=Object.keys(s.prog).filter(k=>s.prog[k].f===m); s.note=`最高 ${m} 層（${RANK(m)}）`;
+    if(s.winners.length===s.players.length && s.players.length>1) s.draw=true; },
+  action(s, pid, a){ const P=s.prog[pid]; if(!P||!P.alive) return;
+    if(a.t==='prog'){ P.f=Math.max(0,Math.min(999,+a.f||0)); if(a.dead) P.alive=false; s.moves++; }
+    else if(a.t==='bf' && s._B[pid]){ const B=s._B[pid], e=gauss()*[13,6.5,3][a.lv]*(1+B.f/30);
+      if(Math.abs(e)<=4){ B.perf++; if(B.perf>=3) B.w=Math.min(W0,B.w+6); } else { B.perf=0; B.w-=Math.abs(e); }
+      if(B.w<=0){ P.alive=false; } else { B.f++; P.f=B.f; } s.moves++; }
+    else return;
+    this._check(s); },
+  react(s, me, lv){ if(!s._B[me] || !s.prog[me].alive) return null; const f=s._B[me].f; return {delay:Math.max(650, [1500,1150,950][lv]-f*6)*(0.8+Math.random()*0.4), a:{t:'bf', lv}}; },
+  tag:(s,p)=> s.prog ? `${s.prog[p.id].f} 層${s.prog[p.id].alive?'':'・倒塌'}` : '',
+  render({state:s, myId, send, area, nameOf}){
+    const playing=s.phase==='playing';
+    if(area._gid!==s.gid){ area._gid=s.gid; area._built=false;
+      area._T={ blocks:[{x:(CW-W0)/2, w:W0, f:0}], cur:null, falling:[], alive:true, perf:0, cam:0, flash:0 }; this._spawn(area._T); }
+    const T=area._T;
+    if(!area._built){ area._built=true;
+      area.innerHTML=`<div class="tw"><canvas width="${CW}" height="${CH}"></canvas><div class="board"></div></div><button class="big" id="drop">⬇ 放下</button><div class="best" id="best"></div>`;
+      const cv=area.querySelector('canvas'), g=cv.getContext('2d');
+      const drop=()=>{ const st=area._s; if(st.phase!=='playing'||!T.alive||!T.cur) return; this._drop(T); area._send({t:'prog', f:T.blocks.length-1, dead:!T.alive});
+        if(!T.alive){ try{ const k='towerBest', b=+localStorage.getItem(k)||0; if(T.blocks.length-1>b) localStorage.setItem(k,T.blocks.length-1); }catch(e){} } };
+      cv.addEventListener('pointerdown',e=>{ e.preventDefault(); drop(); });
+      area.querySelector('#drop').addEventListener('pointerdown',e=>{ e.preventDefault(); drop(); });
+      area._drop=drop;
+      if(!area._kb){ area._kb=true; document.addEventListener('keydown',e=>{ if(e.key===' '||e.key==='Enter'){ e.preventDefault(); area._drop&&area._drop(); } }); }
+      let last=performance.now(); cancelAnimationFrame(area._raf);
+      const loop=t=>{ const dt=Math.min(50,t-last)/1000; last=t;
+        if(T.cur && T.alive && area._s.phase==='playing'){ const c=T.cur; c.x+=c.dir*c.sp*dt; if(c.x>CW-c.w*0.25){ c.x=CW-c.w*0.25; c.dir=-1; } if(c.x<-c.w*0.75){ c.x=-c.w*0.75; c.dir=1; } }
+        T.falling.forEach(p=>{ p.vy+=900*dt; p.y+=p.vy*dt; }); T.falling=T.falling.filter(p=>p.y<CH+200);
+        const target=Math.max(0,(T.blocks.length-1)*FH-CH*0.45); T.cam+= (target-T.cam)*Math.min(1,dt*6); if(T.flash>0) T.flash-=dt;
+        this._paint(g,T); area._raf=requestAnimationFrame(loop); };
+      area._raf=requestAnimationFrame(loop);
+    }
+    area._s=s; area._send=send;
+    const rows=Object.entries(s.prog).sort((a,b)=>b[1].f-a[1].f);
+    area.querySelector('.board').innerHTML=rows.map(([k,p])=>`<div class="${p.alive?'':'dead'}">${k===myId?'⭐ ':''}${esc(nameOf(k))}<br><b>${p.f}</b> 層${p.alive?'':' 💥'}</div>`).join('');
+    let best=0; try{ best=+localStorage.getItem('towerBest')||0; }catch(e){}
+    area.querySelector('#best').textContent=`你的最高紀錄：${best} 層`;
+    area.querySelector('#drop').classList.toggle('hidden', !playing || !T.alive);
+    if(playing) return T.alive ? `🏗 ${T.blocks.length-1} 層・${zoneOf(T.blocks.length-1)[1]}` : `💥 倒塌！蓋到 ${T.blocks.length-1} 層，等其他人…`;
+    cancelAnimationFrame(area._raf); area._built=false;
+  },
+  _spawn(T){ const top=T.blocks[T.blocks.length-1], f=T.blocks.length, fromLeft=f%2===1;
+    T.cur={ w:top.w, x: fromLeft ? -top.w*0.75 : CW-top.w*0.25, dir: fromLeft?1:-1, sp:Math.min(460, 130+f*5) }; },
+  _drop(T){ const c=T.cur, top=T.blocks[T.blocks.length-1], f=T.blocks.length;
+    const L=Math.max(c.x,top.x), R=Math.min(c.x+c.w, top.x+top.w), ov=R-L;
+    if(ov<=0){ T.falling.push({x:c.x, w:c.w, y:this._y(T,f), vy:0, f}); T.cur=null; T.alive=false; return; }
+    if(Math.abs(c.x-top.x)<=4){ T.perf++; let w=top.w, x=top.x; if(T.perf>=3){ w=Math.min(W0,w+6); x=x-3; } T.blocks.push({x, w, f, perfect:true}); T.flash=0.35; }
+    else { T.perf=0; T.blocks.push({x:L, w:ov, f});
+      if(c.x<L) T.falling.push({x:c.x, w:L-c.x, y:this._y(T,f), vy:0, f}); if(c.x+c.w>R) T.falling.push({x:R, w:c.x+c.w-R, y:this._y(T,f), vy:0, f}); }
+    this._spawn(T); },
+  _y(T,f){ return CH-40-(f+1)*FH+T.cam; },
+  _paint(g,T){
+    const topF=T.blocks.length-1, sky=Math.min(1,topF/120);
+    const grad=g.createLinearGradient(0,0,0,CH); grad.addColorStop(0, sky>0.7?'#020617':sky>0.4?'#1e1b4b':'#38bdf8'); grad.addColorStop(1, sky>0.7?'#1e1b4b':sky>0.4?'#6366f1':'#bae6fd');
+    g.fillStyle=grad; g.fillRect(0,0,CW,CH);
+    if(sky>0.4){ g.fillStyle='#fff'; for(let i=0;i<30;i++){ g.fillRect((i*97)%CW, (i*53+T.cam*0.2)%CH, 2,2); } }
+    const gy=CH-40+T.cam; g.fillStyle='#166534'; g.fillRect(0,gy,CW,400);
+    const block=(b,y,alpha=1)=>{ const z=zoneOf(b.f); g.globalAlpha=alpha; g.fillStyle=z[2]; g.fillRect(Math.round(b.x),Math.round(y),Math.round(b.w),FH-1);
+      g.fillStyle='rgba(0,0,0,.25)'; g.fillRect(Math.round(b.x),Math.round(y)+FH-4,Math.round(b.w),3);
+      g.fillStyle= b.f%2 ? '#fef9c3' : '#bae6fd'; for(let wx=b.x+6; wx<b.x+b.w-8; wx+=14) g.fillRect(Math.round(wx),Math.round(y)+6,7,8);
+      if(b.perfect){ g.strokeStyle='#facc15'; g.lineWidth=2; g.strokeRect(Math.round(b.x)+1,Math.round(y)+1,Math.round(b.w)-2,FH-3); } g.globalAlpha=1; };
+    T.blocks.forEach(b=>{ const y=this._y(T,b.f-1)-0; if(y>-FH && y<CH) block(b, CH-40-(b.f)*FH-FH+T.cam); });
+    if(T.cur && T.alive){ const f=T.blocks.length; block({x:T.cur.x, w:T.cur.w, f}, CH-40-f*FH-FH+T.cam); }
+    T.falling.forEach(p=>block(p, p.y, 0.8));
+    g.fillStyle='rgba(0,0,0,.45)'; g.fillRect(0,0,CW,30); g.fillStyle='#fff'; g.font='bold 16px monospace'; g.textAlign='left';
+    g.fillText(`${topF} 層  ${zoneOf(topF)[1]}`,8,21); g.textAlign='right'; g.fillText(RANK(topF),CW-8,21);
+    if(T.flash>0){ g.fillStyle=`rgba(250,204,21,${T.flash})`; g.font='bold 30px monospace'; g.textAlign='center'; g.fillText('PERFECT!',CW/2,90); }
+    if(!T.alive){ g.fillStyle='rgba(0,0,0,.5)'; g.fillRect(0,CH/2-40,CW,80); g.fillStyle='#f87171'; g.font='bold 30px monospace'; g.textAlign='center'; g.fillText('倒塌！',CW/2,CH/2+10); }
+  }
+});
+</script></body></html>

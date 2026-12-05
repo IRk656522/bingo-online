@@ -3,7 +3,7 @@
 <title>連線小遊戲</title>
 <link rel="icon" href="img/icons/bingo.webp">
 <script>/* 舊的賓果邀請連結 ?room= 轉到賓果 */ if(location.search.includes('room=')) location.replace('bingo/'+location.search);</script>
-<link rel="stylesheet" href="common/common.css?v=16">
+<link rel="stylesheet" href="common/common.css?v=17">
 <style>
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px; }
 .t { position:relative; aspect-ratio:1; background:var(--card); border-radius:16px; display:block; text-decoration:none; color:var(--text); border:2px solid transparent; overflow:hidden; transition:transform .15s, border-color .15s; }
@@ -28,8 +28,9 @@ h2 { font-size:19px; margin:22px 0 10px; } h2 span { font-size:13px; color:var(-
   <a class="t" href="rps/"><img class="i" src="img/icons/rps.webp" alt="" loading="lazy"><span class="n">剪刀石頭布</span><span class="d">2～6 人<br>同時出拳，先拿到目標分數贏</span></a>
   <a class="t" href="dicebig/"><img class="i" src="img/icons/dicebig.webp" alt="" loading="lazy"><span class="n">骰子比大小</span><span class="d">2～8 人<br>擲 3 顆骰子比點數，可重擲一次</span></a>
 </div>
-<h2>⚡ 即時對戰 <span>比手速、比反應・5 個</span></h2>
+<h2>⚡ 即時對戰 <span>比手速、比反應・6 個</span></h2>
 <div class="grid">
+  <a class="t" href="tower/"><img class="i" src="img/icons/tower.webp" alt="" loading="lazy"><span class="n">蓋大樓</span><span class="d">1～8 人<br>看準時機疊樓層，比誰蓋最高</span></a>
   <a class="t" href="snake/"><img class="i" src="img/icons/snake.webp" alt="" loading="lazy"><span class="n">貪食蛇對戰</span><span class="d">2～6 人<br>同一個場地即時互撞，活到最後</span></a>
   <a class="t" href="tetris/"><img class="i" src="img/icons/tetris.webp" alt="" loading="lazy"><span class="n">俄羅斯方塊對戰</span><span class="d">2～4 人<br>消行塞垃圾給對手</span></a>
   <a class="t" href="g2048/"><img class="i" src="img/icons/g2048.webp" alt="" loading="lazy"><span class="n">2048 對戰</span><span class="d">2～6 人<br>限時比分數</span></a>

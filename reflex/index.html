@@ -3,40 +3,46 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=16"><script src="../common/common.js?v=16"></script>
+<link rel="stylesheet" href="../common/common.css?v=17"><script src="../common/common.js?v=17"></script>
 <style>
 .pad { height:min(60vh,380px); border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:min(12vw,56px); font-weight:900; user-select:none; cursor:pointer; touch-action:manipulation; transition:background .1s; }
 .pad.wait { background:#b91c1c; } .pad.go { background:#16a34a; } .pad.res { background:#334155; font-size:min(8vw,34px); text-align:center; padding:10px; }
 .pad small { font-size:16px; font-weight:400; opacity:.85; margin-top:8px; }
 </style></head><body><script>
 startApp({ id:'reflex', title:'快手反應', icon:'⚡', minPlayers:2, maxPlayers:8, maxBots:5,
-  rule:'畫面是<b>紅色</b>時不要按！等它突然變成<b>綠色</b>，最快按下去的人得 1 分。紅色時偷按會被扣 1 分，而且這回合不能再按。打完所有回合，分數最高的人獲勝！',
+  rule:'畫面是<b>紅色</b>時不要按！等它突然變成<b>綠色</b>，要在 <b>3 秒內</b>按下去。每個人都會看到自己的<b>反應秒數</b>（各自手機計時，不受網路快慢影響），<b>秒數最短的人得 1 分</b>。紅色時偷按會被扣 1 分，而且這回合不能再按。打完所有回合，分數最高的人獲勝！',
   settingsHtml:'<label class="muted">回合數</label><select id="rSel"><option value="5" selected>5 回合</option><option value="8">8 回合</option></select>',
   readSettings:()=>({r:+document.getElementById('rSel').value}),
-  init(players, set){ return { round:0, rounds:set.r, stage:'res', score:Object.fromEntries(players.map(p=>[p.id,0])), foul:[], win:null, moves:0, msg:'準備開始…' }; },
+  init(players, set){ return { round:0, rounds:set.r, stage:'res', score:Object.fromEntries(players.map(p=>[p.id,0])), best:{}, foul:[], rts:{}, win:null, moves:0, msg:'準備開始…' }; },
   action(s, pid, a, ctx){
     if(a.t==='start' && s.stage==='res' && s.round===0 && !s._started){ s._started=true; this._next(s, ctx); return; }
     if(a.t!=='tap' || a.r!==s.round || s.foul.includes(pid)) return;
     if(a.st && a.st!==s.stage) return;   // 電腦預約的動作已過期
     if(s.stage==='wait'){ s.foul.push(pid); s.score[pid]--; s.moves++; return; }
-    if(s.stage==='go'){ s.stage='res'; s.win=pid; s.score[pid]++; s.moves++; s.msg=null; this._after(s, ctx); }
+    if(s.stage==='go' && s.rts[pid]==null){ const rt=Math.max(80, Math.min(3000, Math.round(+a.rt||3000))); s.rts[pid]=rt; s.moves++;
+      if(s.best[pid]==null || rt<s.best[pid]) s.best[pid]=rt;
+      const r=s.round, waiting=s.players.filter(p=>!s.foul.includes(p.id) && s.rts[p.id]==null).length;
+      // 收集 0.8 秒內的按鍵，比各自手機量到的秒數
+      if(!waiting) this._judge(s, ctx); else if(Object.keys(s.rts).length===1) ctx.later(800, st=>{ if(st.round===r && st.stage==='go') this._judge(st, ctx); }); }
   },
-  _next(s, ctx){ s.round++; s.stage='wait'; s.foul=[]; s.win=null; const r=s.round;
+  _judge(s, ctx){ const ids=Object.keys(s.rts); if(!ids.length) return; const w=ids.sort((a,b)=>s.rts[a]-s.rts[b])[0];
+    s.stage='res'; s.win=w; s.score[w]++; s.msg=null; this._after(s, ctx); },
+  _next(s, ctx){ s.round++; s.stage='wait'; s.foul=[]; s.rts={}; s.win=null; const r=s.round;
     ctx.later(1800+Math.random()*3500, st=>{ if(st.round!==r || st.stage!=='wait') return; st.stage='go';
-      ctx.later(4000, st2=>{ if(st2.round===r && st2.stage==='go'){ st2.stage='res'; st2.msg='沒人按到！'; this._after(st2, ctx); } }); }); },
+      ctx.later(3000, st2=>{ if(st2.round===r && st2.stage==='go'){ if(Object.keys(st2.rts).length) return this._judge(st2, ctx); st2.stage='res'; st2.msg='3 秒內沒人按！'; this._after(st2, ctx); } }); }); },
   _after(s, ctx){ const r=s.round;
-    ctx.later(1800, st=>{ if(st.round!==r) return;
+    ctx.later(2600, st=>{ if(st.round!==r) return;
       if(st.round>=st.rounds){ const m=Math.max(...Object.values(st.score)); st.phase='ended'; st.winners=Object.keys(st.score).filter(k=>st.score[k]===m); if(st.winners.length===st.players.length) st.draw=true; return; }
       this._next(st, ctx); }); },
   // 第一個「輪到的人」（隨機）負責按開始；電腦自動開始
   ai(s){ return s.round===0 && !s._started ? {t:'start'} : null; },
   react(s, me, lv){
     if(s.foul.includes(me)) return null;
-    if(s.stage==='go') return {delay:[750,470,300][lv]+Math.random()*[300,180,90][lv], a:{t:'tap', r:s.round, st:'go'}};
+    if(s.stage==='go' && s.rts[me]==null){ const d=[620,380,250][lv]+Math.random()*[300,150,70][lv]; return {delay:d, a:{t:'tap', r:s.round, st:'go', rt:d}}; }
     if(s.stage==='wait' && lv===0 && !s['_f'+me+s.round]){ s['_f'+me+s.round]=1; if(Math.random()<.2) return {delay:400+Math.random()*1500, a:{t:'tap', r:s.round, st:'wait'}}; }
     return null;
   },
-  tag:(s,p)=> s.score ? s.score[p.id]+' 分' : '',
+  tag:(s,p)=> s.score ? s.score[p.id]+' 分'+(s.best?.[p.id]?'・最快 '+(s.best[p.id]/1000).toFixed(2)+'s':'') : '',
   render({state:s, myId, myTurn, send, area, nameOf}){
     if(s.phase!=='playing'){ area.innerHTML=''; return; }
     const fouled=s.foul.includes(myId);
@@ -44,9 +50,14 @@ startApp({ id:'reflex', title:'快手反應', icon:'⚡', minPlayers:2, maxPlaye
     if(s.round===0){ cls='res'; txt = myTurn ? '點這裡開始！<small>第一回合馬上開始</small>' : '等待 '+esc(nameOf(s.players[s.turn].id))+' 開始…'; }
     else if(s.stage==='wait'){ cls='wait'; txt = fouled ? '😵 偷按！扣 1 分<small>這回合不能再按</small>' : '等一下…<small>變綠色再按！</small>'; }
     else if(s.stage==='go'){ cls='go'; txt='按！！'; }
-    else { cls='res'; txt = s.win ? (s.win===myId?'⚡ 你最快！+1':esc(nameOf(s.win))+' 最快！') : (s.msg||''); }
+    else { cls='res'; const list=Object.keys(s.rts).sort((a,b)=>s.rts[a]-s.rts[b]).map(k=>`<div style="font-size:18px;${k===s.win?'color:#facc15;font-weight:900':''}">${k===s.win?'🥇 ':''}${esc(nameOf(k))}：${(s.rts[k]/1000).toFixed(3)} 秒</div>`).join('');
+      txt = s.win ? `${s.win===myId?'⚡ 你最快！+1':esc(nameOf(s.win))+' 最快！'}<div style="margin-top:10px">${list}</div>` : (s.msg||''); }
     area.innerHTML=`<div class="center muted" style="margin-bottom:8px">第 ${Math.max(1,s.round)} / ${s.rounds} 回合</div><div class="pad ${cls}">${txt}</div>`;
-    area.querySelector('.pad').onpointerdown=e=>{ e.preventDefault(); if(s.round===0){ if(myTurn) send({t:'start'}); return; } if(s.stage!=='res') send({t:'tap', r:s.round}); };
+    if(s.stage==='go' && area._goR!==s.round){ area._goR=s.round; area._goAt=performance.now(); }
+    area.querySelector('.pad').onpointerdown=e=>{ e.preventDefault(); if(s.round===0){ if(myTurn) send({t:'start'}); return; }
+      if(s.stage==='go'){ if(area._tapped===s.round) return; area._tapped=s.round; const rt=performance.now()-area._goAt; area.querySelector('.pad').innerHTML='⏱ '+(rt/1000).toFixed(3)+' 秒'; send({t:'tap', r:s.round, rt}); }
+      else if(s.stage==='wait') send({t:'tap', r:s.round}); };
+    if(s.stage==='go' && area._tapped===s.round) area.querySelector('.pad').innerHTML='⏱ '+(s.rts[myId]!=null?(s.rts[myId]/1000).toFixed(3):'…')+' 秒<small>等其他人…</small>';
     return s.round===0 ? '準備好了嗎？' : s.stage==='go' ? '⚡ 快按！' : s.stage==='wait' ? '🔴 還不能按' : '下一回合準備…';
   }
 });
