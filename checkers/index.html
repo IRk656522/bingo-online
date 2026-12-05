@@ -63,8 +63,8 @@ startApp({ id:'checkers', title:'跳棋', icon:'⭐', minPlayers:2, maxPlayers:6
   endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
   render({state:s, myId, myTurn, send, area}){
     // 讓自己的角在下方：旋轉
-    const rot=((s.home[myId]??0)+3)%6, ang=-(rot*60+30)*Math.PI/180+Math.PI/2;
-    const px=h=>{ const q=h[0], r=h[2]; let x=q+r/2, y=r*Math.sqrt(3)/2; return [x*Math.cos(ang)-y*Math.sin(ang), x*Math.sin(ang)+y*Math.cos(ang)]; };
+    const raw=h=>[h[0]+h[2]/2, h[2]*Math.sqrt(3)/2], tip=raw(TIPS[s.home[myId]??0]), ang=Math.PI/2-Math.atan2(tip[1],tip[0]);  // 自己的角轉到正下方
+    const px=h=>{ const [x,y]=raw(h); return [x*Math.cos(ang)-y*Math.sin(ang), x*Math.sin(ang)+y*Math.cos(ang)]; };
     const sel=area._sel; if(sel!=null && (!myTurn || s.board[sel]!==myId)) area._sel=null;
     const tos=area._sel!=null ? reach(s.board,area._sel) : [], last=s.last||[];
     const tgt=new Set(cornerCells(s.target[myId]??0));
