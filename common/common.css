@@ -4,6 +4,8 @@ body { margin:0; font-family:system-ui,-apple-system,"PingFang TC","Microsoft Jh
 .wrap { width:100%; max-width:560px; padding:16px; }
 .topnav a { color:var(--muted); text-decoration:none; font-size:14px; }
 h1 { text-align:center; margin:8px 0 16px; font-size:28px; }
+h1.gh { display:flex; align-items:center; justify-content:center; gap:10px; }
+h1.gh img { width:46px; height:46px; border-radius:11px; image-rendering:pixelated; box-shadow:0 2px 8px rgba(0,0,0,.5); }
 .card { background:var(--card); border-radius:14px; padding:16px; margin-bottom:14px; }
 input, select { width:100%; padding:12px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:var(--text); font-size:16px; margin:6px 0 12px; }
 button { width:100%; padding:13px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:17px; font-weight:600; cursor:pointer; margin-top:6px; }

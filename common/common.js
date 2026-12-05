@@ -8,10 +8,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'
 function startApp(G){
   const PREFIX = 'minigame-tw-' + G.id + '-';
   document.title = G.title;
+  const FOLDER = location.pathname.split('/').filter(Boolean).slice(-1)[0] || G.id;
+  const fav=document.createElement('link'); fav.rel='icon'; fav.href='../img/icons/'+FOLDER+'.webp'; document.head.appendChild(fav);
   document.body.innerHTML = `
   <div class="wrap">
     <div class="topnav"><a href="../">← 遊戲選單</a></div>
-    <h1>${G.icon} ${G.title}</h1>
+    <h1 class="gh"><img src="../img/icons/${FOLDER}.webp" alt="" onerror="this.replaceWith('${G.icon}')"> ${G.title}</h1>
     <div id="home" class="card">
       <label class="muted">你的暱稱</label>
       <input id="nameInput" maxlength="10" placeholder="輸入暱稱">
