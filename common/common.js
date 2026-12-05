@@ -178,14 +178,18 @@ function startApp(G){
 function drawLines(wrap, cells, lines){
   let svg = wrap.querySelector('.lineSvg');
   if(!svg){ wrap.insertAdjacentHTML('beforeend','<svg class="lineSvg"></svg>'); svg = wrap.querySelector('.lineSvg'); }
-  const key = JSON.stringify(lines); if(svg.dataset.k===key && svg.dataset.w==wrap.offsetWidth) return;
-  svg.dataset.k = key; svg.dataset.w = wrap.offsetWidth;
-  svg.innerHTML = lines.map(([i,j])=>{
-    const a=cells[i], b=cells[j];
-    const x1=a.offsetLeft+a.offsetWidth/2, y1=a.offsetTop+a.offsetHeight/2, x2=b.offsetLeft+b.offsetWidth/2, y2=b.offsetTop+b.offsetHeight/2;
-    const dx=(x2-x1)*.08, dy=(y2-y1)*.08;
-    return `<line x1="${x1-dx}" y1="${y1-dy}" x2="${x2+dx}" y2="${y2+dy}"/>`;
-  }).join('');
+  const paint = () => {
+    svg.innerHTML = lines.map(([i,j])=>{
+      const a=cells[i], b=cells[j];
+      const x1=a.offsetLeft+a.offsetWidth/2, y1=a.offsetTop+a.offsetHeight/2, x2=b.offsetLeft+b.offsetWidth/2, y2=b.offsetTop+b.offsetHeight/2;
+      const dx=(x2-x1)*.08, dy=(y2-y1)*.08;
+      return `<line x1="${x1-dx}" y1="${y1-dy}" x2="${x2+dx}" y2="${y2+dy}"/>`;
+    }).join('');
+  };
+  // 等版面穩定後再畫，尺寸改變（捲軸出現、轉向）時自動重畫
+  requestAnimationFrame(paint);
+  if(!wrap._ro){ wrap._ro = new ResizeObserver(()=>requestAnimationFrame(()=>wrap._paint?.())); wrap._ro.observe(wrap); }
+  wrap._paint = paint;
 }
 
 /* 特效 */
