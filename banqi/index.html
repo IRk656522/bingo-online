@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=12"><script src="../common/common.js?v=12"></script>
+<style>
+.bq { display:grid; grid-template-columns:repeat(8,1fr); gap:4px; background:#c08a4a; padding:6px; border-radius:10px; width:min(100%,500px); margin:0 auto; }
+.bq .c { aspect-ratio:1; background:#e6b979; border-radius:6px; display:flex; align-items:center; justify-content:center; position:relative; cursor:pointer; }
+.bq .pc { width:88%; aspect-ratio:1; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:min(5.4vw,26px); font-weight:900; background:radial-gradient(circle at 40% 35%,#fff7e6,#f3d9a8 70%); border:2px solid #7c4a12; box-shadow:1px 2px 3px rgba(0,0,0,.4); font-family:"Kaiti TC","BiauKai","STKaiti",serif; user-select:none; }
+.bq .pc.r { color:#b91c1c; border-color:#b91c1c; } .bq .pc.b { color:#111; border-color:#111; }
+.bq .pc.down { background:radial-gradient(circle at 40% 35%,#a16207,#713f12 75%); border-color:#422006; }
+.bq .c.sel .pc { box-shadow:0 0 0 4px #2563eb; } .bq .c.last { background:#bbf7d0; }
+.bq .c.to::after { content:''; position:absolute; width:26%; aspect-ratio:1; border-radius:50%; background:#2563eb; opacity:.8; }
+.bq .c.to.cap::after { width:90%; background:transparent; border:3px solid #2563eb; }
+.info { text-align:center; color:var(--muted); min-height:22px; margin-top:8px; }
+</style></head><body><script>
+const NAME={r:{K:'帥',A:'仕',B:'相',R:'俥',N:'傌',C:'炮',P:'兵'}, b:{K:'將',A:'士',B:'象',R:'車',N:'馬',C:'包',P:'卒'}};
+const RANK={K:7,A:6,B:5,R:4,N:3,C:2,P:1}, VAL={K:60,A:30,B:15,R:12,N:8,C:20,P:6};
+const canEat=(a,d)=> a==='P'&&d==='K' ? true : a==='K'&&d==='P' ? false : RANK[a]>=RANK[d];
+const nb=i=>{ const r=i>>3, c=i&7, o=[]; if(r>0) o.push(i-8); if(r<3) o.push(i+8); if(c>0) o.push(i-1); if(c<7) o.push(i+1); return o; };
+// 所有動作：{f:i} 翻牌、{i,j} 移動或吃
+function actions(b, side){ const out=[];
+  for(let i=0;i<32;i++){ const p=b[i]; if(p==='X'){ out.push({f:i}); continue; } if(!p||!side||p[0]!==side) continue; const t=p[1];
+    for(const j of nb(i)){ const q=b[j]; if(!q) out.push({i,j}); else if(t!=='C' && q!=='X' && q[0]!==side && canEat(t,q[1])) out.push({i,j}); }
+    if(t==='C'){ for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){ let r=(i>>3)+dr, c=(i&7)+dc, scr=false;
+      while(r>=0&&r<4&&c>=0&&c<8){ const q=b[r*8+c]; if(q){ if(!scr) scr=true; else { if(q!=='X'&&q[0]!==side) out.push({i,j:r*8+c}); break; } } r+=dr; c+=dc; } } } }
+  return out; }
+startApp({ id:'banqi', title:'暗棋', icon:'🀫', minPlayers:2, maxPlayers:2,
+  rule:'32 顆象棋全部蓋著放。輪到你可以：<b>翻開一顆</b>、或<b>移動自己的棋子一格</b>（上下左右）去空位或吃子。第一個翻棋的人，翻到什麼顏色就是那一方。大小：帥將 > 仕士 > 相象 > 車 > 馬 > 炮 > 兵卒，大吃小、同級可互吃，但<b>兵卒可以吃帥將</b>、帥將不能吃兵卒。<b>炮</b>要隔一顆棋子（直線任意距離）才能吃，而且什麼都能吃。把對方吃光或讓對方無路可走就贏！',
+  init(){ const pcs=[]; for(const s of 'rb'){ for(const [t,n] of [['K',1],['A',2],['B',2],['R',2],['N',2],['C',2],['P',5]]) for(let k=0;k<n;k++) pcs.push(s+t); }
+    for(let i=31;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [pcs[i],pcs[j]]=[pcs[j],pcs[i]]; }
+    return { board:Array(32).fill('X'), _hid:pcs, side:{}, last:null, msg:'', moves:0, quiet:0 }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid) return; const side=s.side[pid];
+    const acts=actions(s.board, side), me=s.players[s.turn].name;
+    if(a.f!=null){ if(s.board[a.f]!=='X') return; const p=s._hid[a.f]; s.board[a.f]=p; s.last=[a.f];
+      if(!side){ const o=s.players[1-s.turn].id; s.side[pid]=p[0]; s.side[o]=p[0]==='r'?'b':'r'; s.msg=`${me} 翻到${p[0]==='r'?'紅':'黑'}色，是${p[0]==='r'?'紅':'黑'}方`; } else s.msg=me+' 翻開了 '+NAME[p[0]][p[1]];
+      s.quiet=0; }
+    else { if(!acts.some(x=>x.i===a.i&&x.j===a.j)) return; const cap=s.board[a.j]; s.board[a.j]=s.board[a.i]; s.board[a.i]=null; s.last=[a.i,a.j];
+      s.msg = cap ? `${me} 用 ${NAME[side][s.board[a.j][1]]} 吃掉 ${NAME[cap[0]][cap[1]]}` : ''; s.quiet= cap?0:s.quiet+1; }
+    s.moves++;
+    const oid=s.players[1-s.turn].id, os=s.side[oid];
+    if(os){ const left=s.board.filter(p=>p&&p!=='X'&&p[0]===os).length + s._hid.filter((p,i)=>s.board[i]==='X'&&p[0]===os).length;
+      if(!left || !actions(s.board,os).length){ s.phase='ended'; s.winners=[pid]; s.note= left?'對方無路可走':'對方被吃光了'; return; } }
+    if(s.quiet>=50){ s.phase='ended'; s.draw=true; s.note='連續 50 步沒有吃子或翻棋，和棋'; return; }
+    s.turn=1-s.turn;
+  },
+  ai(s, me, lv){
+    const side=s.side[me], b=s.board, acts=actions(b,side), rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(lv===0) return rnd(acts);
+    const o=side? (side==='r'?'b':'r') : null;
+    const threatened=(bb,i)=>{ if(!o) return 0; const p=bb[i]; return actions(bb,o).some(x=>x.j===i) ? VAL[p[1]] : 0; };
+    const after=(x)=>{ const n=b.slice(); n[x.j]=n[x.i]; n[x.i]=null; return n; };
+    const score=x=>{
+      if(x.f!=null){ // 翻棋：旁邊有對方大子時風險高
+        let v=lv===2?1:0; if(o) for(const j of nb(x.f)){ const q=b[j]; if(q&&q!=='X'&&q[0]===o) v-= lv===2?VAL[q[1]]*0.25:2; }
+        return v+Math.random()*2; }
+      const p=b[x.i], cap=b[x.j]; let v= cap ? VAL[cap[1]]*2 : -0.5;
+      const n=after(x); const before=threatened(b,x.i), aft=threatened(n,x.j);
+      v += before*(lv===2?1.5:1) - aft*(lv===2?1.8:1);
+      if(!cap && o){ // 往能吃的敵子靠近（殘局才不會一直繞圈）
+        const md=(i,j)=>Math.abs((i>>3)-(j>>3))+Math.abs((i&7)-(j&7));
+        const tg=b.map((q,k)=>q&&q!=='X'&&q[0]===o&&p[1]!=='C'&&canEat(p[1],q[1])?k:-1).filter(k=>k>=0);
+        if(tg.length){ const d0=Math.min(...tg.map(k=>md(x.i,k))), d1=Math.min(...tg.map(k=>md(x.j,k))); v+=(d0-d1)*(lv===2?2.5:1); } }
+      if(lv===2 && !cap){ // 追擊：移動後能威脅對方
+        const nxt=actions(n,side).filter(y=>y.i===x.j && n[y.j] && n[y.j]!=='X'); v+= nxt.reduce((m,y)=>Math.max(m,VAL[n[y.j][1]]),0)*0.3; }
+      return v+Math.random()*(lv===1?3:0.5); };
+    return acts.map(x=>({x,v:score(x)})).sort((a,b)=>b.v-a.v)[0].x;
+  },
+  tag:(s,p)=> s.side?.[p.id] ? (s.side[p.id]==='r'?'🔴 紅方':'⚫ 黑方') : '未定',
+  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
+  render({state:s, myId, myTurn, send, area}){
+    const side=s.side[myId], acts=myTurn?actions(s.board,side):[], sel=area._sel;
+    if(sel!=null && !(myTurn && s.board[sel] && s.board[sel]!=='X' && s.board[sel][0]===side)) area._sel=null;
+    const tos=area._sel!=null ? acts.filter(x=>x.i===area._sel) : [], last=new Set(s.last||[]);
+    area.innerHTML=`<div class="bq">${s.board.map((p,i)=>{ const to=tos.find(x=>x.j===i);
+      const pc = !p ? '' : p==='X' ? '<div class="pc down"></div>' : `<div class="pc ${p[0]}">${NAME[p[0]][p[1]]}</div>`;
+      return `<div class="c ${i===area._sel?'sel':''} ${last.has(i)?'last':''} ${to?'to':''} ${to&&p?'cap':''}" data-i="${i}">${pc}</div>`; }).join('')}</div><div class="info">${esc(s.msg||'')}</div>`;
+    const draw=()=>this.render(arguments[0]);
+    area.querySelectorAll('.c').forEach(e=>e.onclick=()=>{ if(!myTurn) return; const i=+e.dataset.i, p=s.board[i];
+      if(area._sel!=null && tos.some(x=>x.j===i)){ const from=area._sel; area._sel=null; send({i:from,j:i}); return; }
+      if(p==='X'){ area._sel=null; send({f:i}); return; }
+      if(p && side && p[0]===side){ area._sel=i; draw(); } });
+    if(s.phase==='playing') return myTurn ? (side?`👉 輪到你（${side==='r'?'🔴 紅':'⚫ 黑'}）：翻棋或走棋`:'👉 翻開一顆棋決定你的顏色') : null;
+  }
+});
+</script></body></html>

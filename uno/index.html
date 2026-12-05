@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=12"><script src="../common/common.js?v=12"></script>
+<style>
+.uc { display:inline-flex; align-items:center; justify-content:center; width:50px; height:74px; border-radius:9px; font-weight:900; font-size:20px; color:#fff; border:3px solid #fff; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; text-shadow:0 1px 2px rgba(0,0,0,.5); }
+.uc.r{background:#dc2626}.uc.g{background:#16a34a}.uc.b{background:#2563eb}.uc.y{background:#eab308}.uc.w{background:conic-gradient(#dc2626 0 25%,#2563eb 0 50%,#eab308 0 75%,#16a34a 0)}
+.uc.big { width:96px; height:140px; font-size:38px; border-width:5px; border-radius:14px; }
+.uc.back { background:#111; color:#facc15; font-size:14px; }
+.hand { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; margin-top:10px; }
+.hand .uc { cursor:pointer; transition:transform .1s; } .hand .uc.no { opacity:.35; cursor:default; } .hand .uc.ok:hover { transform:translateY(-8px); }
+.hand .uc.drawn { box-shadow:0 0 0 3px #facc15; }
+.mid { display:flex; justify-content:center; align-items:center; gap:24px; }
+.colorNow { text-align:center; font-size:14px; color:var(--muted); }
+.colorNow b { display:block; width:30px; height:30px; border-radius:50%; margin:4px auto; }
+.acts { display:flex; gap:8px; margin-top:10px; } .acts button { margin:0; }
+.cpick { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px; } .cpick button { margin:0; height:56px; }
+.info { text-align:center; color:var(--muted); min-height:20px; margin-top:6px; }
+</style></head><body><script>
+const COL={r:'紅',g:'綠',b:'藍',y:'黃'}, CC={r:'#dc2626',g:'#16a34a',b:'#2563eb',y:'#eab308'};
+const DECK=(()=>{ const d=[]; for(const c of 'rgby'){ d.push(c+'0'); for(let k=0;k<2;k++) for(const v of ['1','2','3','4','5','6','7','8','9','S','R','+2']) d.push(c+v); } for(let k=0;k<4;k++) d.push('wW','w+4'); return d; })();
+const col=id=>DECK[id][0], val=id=>DECK[id].slice(1), LBL={S:'⊘',R:'⇄','+2':'+2',W:'🌈','+4':'+4'};
+const cardHtml=(id,cls='')=>`<div class="uc ${col(id)} ${cls}" data-id="${id}">${LBL[val(id)]||val(id)}</div>`;
+const playable=(s,id)=> col(id)==='w' || col(id)===s.color || val(id)===val(s.top);
+const nextIdx=(s,k=1)=>((s.turn+s.dir*k)%s.players.length+s.players.length)%s.players.length;
+startApp({ id:'uno', title:'UNO', icon:'🌈', minPlayers:2, maxPlayers:6, maxBots:5, defBots:2,
+  rule:'每人 7 張牌。輪流出牌：<b>顏色一樣</b>或<b>數字／符號一樣</b>就能出。⊘ 下一家跳過、⇄ 反轉順序、+2 下一家抽 2 張並跳過、🌈 萬用（自己選顏色）、+4 萬用而且下一家抽 4 張並跳過。沒牌可出就抽一張，抽到能出的可以馬上出。<b>最先出完手牌的人獲勝！</b>',
+  init(players){ const d=[...DECK.keys()]; for(let i=d.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+    const _priv={}, counts={}; players.forEach(p=>{ _priv[p.id]={hand:d.splice(0,7)}; counts[p.id]=7; });
+    let k=d.findIndex(id=>/^[rgby][0-9]$/.test(DECK[id])); const top=d.splice(k,1)[0];
+    return { _priv, _deck:d, counts, top, color:col(top), dir:1, drew:null, msg:'', moves:0, discard:[] }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid) return; const hand=s._priv[pid].hand, me=s.players[s.turn].name;
+    const sync=()=>s.players.forEach(p=>s.counts[p.id]=s._priv[p.id].hand.length);
+    const drawN=(who,n)=>{ for(let i=0;i<n;i++){ if(!s._deck.length){ s._deck=s.discard.splice(0); for(let x=s._deck.length-1;x>0;x--){ const j=Math.floor(Math.random()*(x+1)); [s._deck[x],s._deck[j]]=[s._deck[j],s._deck[x]]; } } if(s._deck.length) s._priv[who].hand.push(s._deck.pop()); } };
+    if(a.t==='draw' && s.drew==null){ drawN(pid,1); const id=hand[hand.length-1]; s.moves++; sync();
+      if(id!=null && playable(s,id)){ s.drew=id; s.msg=me+' 抽了一張'; return; }
+      s.msg=me+' 抽了一張，沒得出'; s.turn=nextIdx(s); return; }
+    if(a.t==='pass' && s.drew!=null){ s.drew=null; s.msg=me+' 過'; s.turn=nextIdx(s); return; }
+    if(a.t==='play'){ const id=a.id; if(!hand.includes(id) || !playable(s,id) || (s.drew!=null && id!==s.drew)) return;
+      if(col(id)==='w' && !COL[a.color]) return;
+      hand.splice(hand.indexOf(id),1); s.discard.push(s.top); s.top=id; s.color=col(id)==='w'?a.color:col(id); s.drew=null; s.moves++;
+      const v=val(id); let skip=1; s.msg=me+' 出了 '+(LBL[v]||v)+(col(id)==='w'?'，換成'+COL[s.color]+'色':'');
+      if(v==='R'){ if(s.players.length===2) skip=2; else s.dir*=-1; }
+      if(v==='S') skip=2;
+      if(v==='+2'||v==='+4'){ const n=s.players[nextIdx(s)].id; drawN(n, v==='+2'?2:4); skip=2; s.msg+='，'+s.players[nextIdx(s)].name+' 抽 '+(v==='+2'?2:4)+' 張'; }
+      sync();
+      if(!hand.length){ s.phase='ended'; s.winners=[pid]; return; }
+      s.turn=nextIdx(s,skip); }
+  },
+  ai(s, me, lv){
+    const hand=s._priv[me].hand, rnd=a=>a[Math.floor(Math.random()*a.length)];
+    const cnt={r:0,g:0,b:0,y:0}; hand.forEach(id=>{ if(col(id)!=='w') cnt[col(id)]++; });
+    const best=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+    if(s.drew!=null) return {t:'play', id:s.drew, color: lv===0?rnd('rgby'.split('')):best};
+    const ok=hand.filter(id=>playable(s,id)); if(!ok.length) return {t:'draw'};
+    if(lv===0){ const id=rnd(ok); return {t:'play', id, color:rnd('rgby'.split(''))}; }
+    const nxt=s.players[nextIdx(s)].id, danger=s.counts[nxt]<=2;
+    const score=id=>{ const v=val(id), w=col(id)==='w'; let x=0;
+      if(w) x-= (lv===2&&danger)?-5:20; if(col(id)===s.color) x+=5;
+      if(['S','R','+2'].includes(v)) x+= lv===2 ? (danger?30:-2) : 1; if(v==='+4') x+= lv===2&&danger?40:-25;
+      if(/[0-9]/.test(v)) x+= +v*0.3; if(!w) x+=cnt[col(id)]*(lv===2?1.5:0.5); return x+Math.random()*(lv===1?3:0.5); };
+    const id=ok.sort((a,b)=>score(b)-score(a))[0]; return {t:'play', id, color:best};
+  },
+  tag:(s,p)=> s.counts ? s.counts[p.id]+' 張'+(s.counts[p.id]===1?'・UNO!':'') : '',
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    const hand=(mine?.hand||[]).slice().sort((a,b)=>DECK[a]<DECK[b]?-1:1), draw=()=>this.render(arguments[0]);
+    const pend=area._pend; if(pend!=null && (!myTurn || !hand.includes(pend))) area._pend=null;
+    const nx=s.players[nextIdx(s)];
+    let h=`<div class="mid"><div class="uc big back">UNO</div>${cardHtml(s.top,'big')}<div class="colorNow">目前顏色<b style="background:${CC[s.color]}"></b>${COL[s.color]}色<br>${s.dir>0?'⟳':'⟲'} 下一家：${esc(nx.name)}</div></div><div class="info">${esc(s.msg||'')}</div>`;
+    if(s.phase==='playing'){
+      if(area._pend!=null) h+=`<div class="center" style="margin-top:8px">選擇顏色：</div><div class="cpick">${'rgby'.split('').map(c=>`<button data-col="${c}" style="background:${CC[c]}">${COL[c]}</button>`).join('')}</div>`;
+      h+=`<div class="hand">${hand.map(id=>{ const can=myTurn && playable(s,id) && (s.drew==null||id===s.drew); return cardHtml(id, (can?'ok':'no')+(id===s.drew?' drawn':'')); }).join('')}</div>
+        <div class="acts"><button class="secondary" id="draw" ${myTurn&&s.drew==null?'':'disabled'}>抽一張</button><button class="secondary" id="pass" ${myTurn&&s.drew!=null?'':'disabled'}>過</button></div>`; }
+    area.innerHTML=h;
+    area.querySelectorAll('.hand .uc.ok').forEach(e=>e.onclick=()=>{ const id=+e.dataset.id; if(col(id)==='w'){ area._pend=id; draw(); } else send({t:'play', id}); });
+    area.querySelectorAll('[data-col]').forEach(b=>b.onclick=()=>{ const id=area._pend; area._pend=null; send({t:'play', id, color:b.dataset.col}); });
+    area.querySelector('#draw')?.addEventListener('click',()=>send({t:'draw'}));
+    area.querySelector('#pass')?.addEventListener('click',()=>send({t:'pass'}));
+    if(s.phase==='playing') return myTurn ? (s.drew!=null?'👉 抽到能出的牌，要出嗎？':'👉 輪到你出牌') : null;
+  }
+});
+</script></body></html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=12"><script src="../common/common.js?v=12"></script>
+<style>
+.pad { height:min(60vh,380px); border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:min(12vw,56px); font-weight:900; user-select:none; cursor:pointer; touch-action:manipulation; transition:background .1s; }
+.pad.wait { background:#b91c1c; } .pad.go { background:#16a34a; } .pad.res { background:#334155; font-size:min(8vw,34px); text-align:center; padding:10px; }
+.pad small { font-size:16px; font-weight:400; opacity:.85; margin-top:8px; }
+</style></head><body><script>
+startApp({ id:'reflex', title:'快手反應', icon:'⚡', minPlayers:2, maxPlayers:8, maxBots:5,
+  rule:'畫面是<b>紅色</b>時不要按！等它突然變成<b>綠色</b>，最快按下去的人得 1 分。紅色時偷按會被扣 1 分，而且這回合不能再按。打完所有回合，分數最高的人獲勝！',
+  settingsHtml:'<label class="muted">回合數</label><select id="rSel"><option value="5" selected>5 回合</option><option value="8">8 回合</option></select>',
+  readSettings:()=>({r:+document.getElementById('rSel').value}),
+  init(players, set){ return { round:0, rounds:set.r, stage:'res', score:Object.fromEntries(players.map(p=>[p.id,0])), foul:[], win:null, moves:0, msg:'準備開始…' }; },
+  action(s, pid, a, ctx){
+    if(a.t==='start' && s.stage==='res' && s.round===0 && !s._started){ s._started=true; this._next(s, ctx); return; }
+    if(a.t!=='tap' || a.r!==s.round || s.foul.includes(pid)) return;
+    if(a.st && a.st!==s.stage) return;   // 電腦預約的動作已過期
+    if(s.stage==='wait'){ s.foul.push(pid); s.score[pid]--; s.moves++; return; }
+    if(s.stage==='go'){ s.stage='res'; s.win=pid; s.score[pid]++; s.moves++; s.msg=null; this._after(s, ctx); }
+  },
+  _next(s, ctx){ s.round++; s.stage='wait'; s.foul=[]; s.win=null; const r=s.round;
+    ctx.later(1800+Math.random()*3500, st=>{ if(st.round!==r || st.stage!=='wait') return; st.stage='go';
+      ctx.later(4000, st2=>{ if(st2.round===r && st2.stage==='go'){ st2.stage='res'; st2.msg='沒人按到！'; this._after(st2, ctx); } }); }); },
+  _after(s, ctx){ const r=s.round;
+    ctx.later(1800, st=>{ if(st.round!==r) return;
+      if(st.round>=st.rounds){ const m=Math.max(...Object.values(st.score)); st.phase='ended'; st.winners=Object.keys(st.score).filter(k=>st.score[k]===m); if(st.winners.length===st.players.length) st.draw=true; return; }
+      this._next(st, ctx); }); },
+  // 第一個「輪到的人」（隨機）負責按開始；電腦自動開始
+  ai(s){ return s.round===0 && !s._started ? {t:'start'} : null; },
+  react(s, me, lv){
+    if(s.foul.includes(me)) return null;
+    if(s.stage==='go') return {delay:[750,470,300][lv]+Math.random()*[300,180,90][lv], a:{t:'tap', r:s.round, st:'go'}};
+    if(s.stage==='wait' && lv===0 && !s['_f'+me+s.round]){ s['_f'+me+s.round]=1; if(Math.random()<.2) return {delay:400+Math.random()*1500, a:{t:'tap', r:s.round, st:'wait'}}; }
+    return null;
+  },
+  tag:(s,p)=> s.score ? s.score[p.id]+' 分' : '',
+  render({state:s, myId, myTurn, send, area, nameOf}){
+    if(s.phase!=='playing'){ area.innerHTML=''; return; }
+    const fouled=s.foul.includes(myId);
+    let cls, txt;
+    if(s.round===0){ cls='res'; txt = myTurn ? '點這裡開始！<small>第一回合馬上開始</small>' : '等待 '+esc(nameOf(s.players[s.turn].id))+' 開始…'; }
+    else if(s.stage==='wait'){ cls='wait'; txt = fouled ? '😵 偷按！扣 1 分<small>這回合不能再按</small>' : '等一下…<small>變綠色再按！</small>'; }
+    else if(s.stage==='go'){ cls='go'; txt='按！！'; }
+    else { cls='res'; txt = s.win ? (s.win===myId?'⚡ 你最快！+1':esc(nameOf(s.win))+' 最快！') : (s.msg||''); }
+    area.innerHTML=`<div class="center muted" style="margin-bottom:8px">第 ${Math.max(1,s.round)} / ${s.rounds} 回合</div><div class="pad ${cls}">${txt}</div>`;
+    area.querySelector('.pad').onpointerdown=e=>{ e.preventDefault(); if(s.round===0){ if(myTurn) send({t:'start'}); return; } if(s.stage!=='res') send({t:'tap', r:s.round}); };
+    return s.round===0 ? '準備好了嗎？' : s.stage==='go' ? '⚡ 快按！' : s.stage==='wait' ? '🔴 還不能按' : '下一回合準備…';
+  }
+});
+</script></body></html>

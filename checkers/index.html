@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=12"><script src="../common/common.js?v=12"></script>
+<style>
+.cc { width:min(100%,480px); margin:0 auto; display:block; }
+.cc circle.h { fill:#334155; } .cc circle.p { stroke:#0008; stroke-width:.12; cursor:pointer; }
+.cc circle.sel { stroke:#fff; stroke-width:.3; } .cc circle.to { fill:#fff; opacity:.55; cursor:pointer; } .cc circle.lastFrom { fill:#64748b; }
+.cc circle.lastTo { stroke:#facc15; stroke-width:.3; }
+</style></head><body><script>
+// 立方座標 (x,y,z)，x+y+z=0；121 洞 = 兩個大三角形的聯集
+const HOLES=[]; for(let x=-8;x<=8;x++) for(let y=-8;y<=8;y++){ const z=-x-y; if(z<-8||z>8) continue; const up=x>=-4&&y>=-4&&z>=-4, dn=x<=4&&y<=4&&z<=4; if(up||dn) HOLES.push([x,y,z]); }
+const KEY=h=>h.join(), IDX=new Map(HOLES.map((h,i)=>[KEY(h),i]));
+// 六個角：依順時針
+const CORNERS=[h=>h[0]>4, h=>h[2]<-4, h=>h[1]>4, h=>h[0]<-4, h=>h[2]>4, h=>h[1]<-4];
+const TIPS=[[8,-4,-4],[4,4,-8],[-4,8,-4],[-8,4,4],[-4,-4,8],[4,-8,4]];
+const cornerCells=k=>HOLES.map((h,i)=>CORNERS[k](h)?i:-1).filter(i=>i>=0);
+const SEATS={2:[0,3],3:[0,2,4],4:[0,1,3,4],5:[0,1,2,3,4],6:[0,1,2,3,4,5]};
+const COLORS=['#ef4444','#3b82f6','#22c55e','#eab308','#a855f7','#f97316'], CN=['紅','藍','綠','黃','紫','橘'];
+const DIR=[[1,-1,0],[1,0,-1],[0,1,-1],[-1,1,0],[-1,0,1],[0,-1,1]];
+const nbr=(i,d,k=1)=>{ const h=HOLES[i]; return IDX.get(KEY([h[0]+d[0]*k,h[1]+d[1]*k,h[2]+d[2]*k])); };
+const dist=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[2]-b[2]));
+function reach(b,i){ const out=new Set();
+  for(const d of DIR){ const j=nbr(i,d); if(j!=null && b[j]==null) out.add(j); }
+  const seen=new Set([i]), st=[i];
+  while(st.length){ const k=st.pop(); for(const d of DIR){ const m=nbr(k,d), j=nbr(k,d,2); if(m!=null && j!=null && b[m]!=null && b[j]==null && !seen.has(j)){ seen.add(j); out.add(j); st.push(j); } } }
+  out.delete(i); return [...out]; }
+startApp({ id:'checkers', title:'跳棋', icon:'⭐', minPlayers:2, maxPlayers:6, maxBots:5,
+  rule:'每人 10 顆棋子放在星星的一個角，目標是全部移到<b>正對面的角</b>。每次可以：走到旁邊的空位，或<b>跳過</b>旁邊的一顆棋子（自己或別人的都行）到後面的空位，而且可以<b>連續跳</b>。最先把 10 顆全部送到對面的人獲勝！點自己的棋子會顯示可以到的位置。',
+  init(players){ const n=players.length, seat=SEATS[n], b=Array(HOLES.length).fill(null), home={}, target={}, color={};
+    players.forEach((p,k)=>{ const c=seat[k]; cornerCells(c).forEach(i=>b[i]=p.id); home[p.id]=c; target[p.id]=(c+3)%6; color[p.id]=c; });
+    return { board:b, home, target, color, last:null, moves:0 }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid || s.board[a.i]!==pid || !reach(s.board,a.i).includes(a.j)) return;
+    s.board[a.j]=pid; s.board[a.i]=null; s.last=[a.i,a.j]; s.moves++;
+    const t=cornerCells(s.target[pid]);
+    if(t.every(i=>s.board[i]===pid)){ s.phase='ended'; s.winners=[pid]; return; }
+    // 對方的棋卡在目標角不走時，目標角全部被佔滿且有自己的棋也算到達
+    if(t.every(i=>s.board[i]!=null) && t.some(i=>s.board[i]===pid) && HOLES.every((h,i)=>s.board[i]!==pid || t.includes(i))){ s.phase='ended'; s.winners=[pid]; s.note='目標角被佔滿，自己的棋都到了'; return; }
+    if(s.moves>=150*s.players.length){ const sc=p=>s.board.reduce((v,o,i)=>v+(o===p.id?dist(HOLES[i],TIPS[s.target[p.id]]):0),0);
+      const m=Math.min(...s.players.map(sc)); s.phase='ended'; s.winners=s.players.filter(p=>sc(p)===m).map(p=>p.id); s.note='步數到上限，最接近終點的人獲勝'; return; }
+    s.turn=(s.turn+1)%s.players.length;
+  },
+  ai(s, me, lv){
+    const b=s.board, tip=TIPS[s.target[me]], tset=new Set(cornerCells(s.target[me])), mine=b.map((o,i)=>o===me?i:-1).filter(i=>i>=0);
+    const mv=[]; for(const i of mine) for(const j of reach(b,i)) mv.push({i,j,g:dist(HOLES[i],tip)-dist(HOLES[j],tip)});
+    const rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(lv===0){ const f=mv.filter(m=>m.g>0); return rnd(f.length&&Math.random()<.7?f:mv); }
+    const total=bb=>bb.reduce((v,o,i)=>v+(o===me?dist(HOLES[i],tip):0),0);
+    const lag=bb=>{ let mx=0; bb.forEach((o,i)=>{ if(o===me) mx=Math.max(mx,dist(HOLES[i],tip)); }); return mx; };
+    const score=m=>{ const n=b.slice(); n[m.j]=me; n[m.i]=null; let v=m.g*3;
+      if(tset.has(m.i)&&!tset.has(m.j)) v-=20;  // 不要離開終點
+      if(tset.has(m.j)) v+=1;
+      if(lv===2){ v-= lag(n)*0.6; // 不要留落後的棋
+        let best=0; for(const i of n.map((o,k)=>o===me?k:-1).filter(k=>k>=0)) for(const j of reach(n,i)){ const g=dist(HOLES[i],tip)-dist(HOLES[j],tip); if(g>best) best=g; }
+        v+=best*1.2; }
+      return v+Math.random()*(lv===1?1.5:0.2); };
+    return mv.map(m=>({m,v:score(m)})).sort((a,b)=>b.v-a.v)[0].m;
+  },
+  tag:(s,p)=> s.color ? `<span style="color:${COLORS[s.color[p.id]]}">●</span> ${CN[s.color[p.id]]}・到 ${cornerCells(s.target[p.id]).filter(i=>s.board[i]===p.id).length}/10` : '',
+  endNote:s=>s.note?`<div class="muted">${s.note}</div>`:'',
+  render({state:s, myId, myTurn, send, area}){
+    // 讓自己的角在下方：旋轉
+    const rot=((s.home[myId]??0)+3)%6, ang=-(rot*60+30)*Math.PI/180+Math.PI/2;
+    const px=h=>{ const q=h[0], r=h[2]; let x=q+r/2, y=r*Math.sqrt(3)/2; return [x*Math.cos(ang)-y*Math.sin(ang), x*Math.sin(ang)+y*Math.cos(ang)]; };
+    const sel=area._sel; if(sel!=null && (!myTurn || s.board[sel]!==myId)) area._sel=null;
+    const tos=area._sel!=null ? reach(s.board,area._sel) : [], last=s.last||[];
+    const tgt=new Set(cornerCells(s.target[myId]??0));
+    let h=`<svg class="cc" viewBox="-9.5 -9.5 19 19">`;
+    HOLES.forEach((hh,i)=>{ const [x,y]=px(hh); const o=s.board[i];
+      h+= o ? `<circle class="p ${i===area._sel?'sel':''} ${i===last[1]?'lastTo':''}" cx="${x}" cy="${y}" r=".42" fill="${COLORS[s.color[o]]}" data-i="${i}"/>`
+            : `<circle class="h ${i===last[0]?'lastFrom':''}" cx="${x}" cy="${y}" r=".2" ${tgt.has(i)?'style="fill:'+COLORS[s.color[myId]]+'55"':''}/>`; });
+    tos.forEach(j=>{ const [x,y]=px(HOLES[j]); h+=`<circle class="to" cx="${x}" cy="${y}" r=".35" data-to="${j}"/>`; });
+    area.innerHTML=h+'</svg>';
+    const draw=()=>this.render(arguments[0]);
+    area.querySelectorAll('circle.p').forEach(e=>e.onclick=()=>{ const i=+e.dataset.i; if(myTurn && s.board[i]===myId){ area._sel=i; draw(); } });
+    area.querySelectorAll('circle.to').forEach(e=>e.onclick=()=>{ const j=+e.dataset.to, i=area._sel; area._sel=null; send({i,j}); });
+    if(s.phase==='playing') return myTurn ? `👉 輪到你（${CN[s.color[myId]]}色）` : null;
+  }
+});
+</script></body></html>

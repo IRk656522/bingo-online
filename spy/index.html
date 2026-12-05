@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=12"><script src="../common/common.js?v=12"></script>
+<style>
+.word { text-align:center; background:#0f172a; border-radius:12px; padding:12px; margin-bottom:10px; }
+.word b { font-size:34px; color:#facc15; letter-spacing:4px; display:block; }
+.desc { list-style:none; padding:0; margin:0; } .desc li { background:#0f172a; border-radius:8px; padding:8px 10px; margin:5px 0; display:flex; gap:10px; }
+.desc li .n { color:var(--muted); min-width:70px; } .desc li.out { opacity:.45; text-decoration:line-through; }
+.rnd { color:var(--muted); font-size:13px; margin:10px 0 2px; }
+.row { display:flex; gap:8px; } .row input { margin:0; } .row button { margin:0; width:90px; }
+.votes { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:8px; } .votes button { margin:0; }
+.info { text-align:center; color:var(--muted); min-height:20px; margin:8px 0; }
+.reveal div { display:flex; justify-content:space-between; background:#0f172a; border-radius:8px; padding:6px 10px; margin:4px 0; }
+</style></head><body><script>
+// [詞A, 詞B, 共同特徵, A 才有, B 才有]
+const PAIRS=[['蘋果','梨子',['水果','圓的','甜'],['紅色','一天一顆','牛頓'],['黃綠色','多汁','不能分著吃']],
+['咖啡','奶茶',['飲料','加冰','早上喝'],['苦','提神','美式'],['珍珠','手搖','奶']],
+['貓','狗',['寵物','毛','四隻腳'],['喵','抓老鼠','高冷'],['汪','看門','散步']],
+['火鍋','燒烤',['聚餐','肉','熱'],['湯','涮','鍋'],['烤肉架','中秋','炭']],
+['醫生','護士',['醫院','白衣','照顧病人'],['看診','開藥','手術'],['打針','量血壓','輪班']],
+['手機','平板',['螢幕','充電','滑'],['打電話','口袋','隨身'],['大螢幕','看影片','畫圖']],
+['籃球','排球',['球','團隊','體育館'],['投籃','灌籃','NBA'],['殺球','網子','攔網']],
+['西瓜','哈密瓜',['夏天','瓜','甜'],['綠皮','紅肉','籽'],['網紋','橘色','哈密']],
+['牙刷','牙膏',['刷牙','浴室','早晚'],['刷毛','握把','換新'],['擠','薄荷','條狀']],
+['電影院','KTV',['娛樂','朋友','包廂'],['爆米花','大螢幕','票'],['唱歌','麥克風','點歌']],
+['便利商店','超市',['買東西','結帳','零食'],['24小時','御飯糰','繳費'],['推車','生鮮','很大']],
+['捷運','公車',['大眾運輸','刷卡','通勤'],['地下','月台','準時'],['站牌','司機','塞車']],
+['珍珠奶茶','豆花',['台灣','甜點','QQ'],['吸管','手搖','杯'],['碗','花生','豆']],
+['鋼琴','吉他',['樂器','彈','音樂'],['黑白鍵','踏板','很重'],['弦','背著','和弦']],
+['眼鏡','隱形眼鏡',['近視','看清楚','度數'],['鏡框','鼻樑','掛耳朵'],['藥水','戴進眼睛','日拋']],
+['雨傘','雨衣',['下雨','防水','出門'],['撐開','傘骨','遮陽'],['穿','機車','連帽']],
+['枕頭','棉被',['床','睡覺','軟'],['頭','躺','蕎麥'],['蓋','冬天','保暖']],
+['水餃','包子',['麵皮','肉餡','中式'],['水煮','沾醬','一口'],['早餐','蒸','圓的']],
+['老師','校長',['學校','學生','教育'],['上課','改作業','黑板'],['朝會','致詞','管老師']],
+['太陽','月亮',['天上','圓','發光'],['白天','熱','曬'],['晚上','中秋','嫦娥']],
+['冰淇淋','霜淇淋',['冰','甜','夏天'],['一球','挖','盒裝'],['便利商店','軟','旋轉']],
+['臉書','IG',['社群','按讚','發文'],['長輩','社團','打卡'],['限時動態','照片','網美']],
+['薯條','洋芋片',['馬鈴薯','炸','鹹'],['速食','番茄醬','長條'],['包裝','脆','零食']],
+['飛機','高鐵',['交通','快','票'],['機場','天上','出國'],['軌道','車站','南北']]];
+const hintsOf=w=>{ for(const P of PAIRS){ if(P[0]===w) return [...P[2],...P[3]]; if(P[1]===w) return [...P[2],...P[4]]; } return []; };
+startApp({ id:'spy', title:'誰是臥底', icon:'🕵️', minPlayers:3, maxPlayers:8, maxBots:6, defBots:3,
+  rule:'每人拿到一個詞，大部分人的詞一樣，但<b>臥底</b>拿到的是很像但不一樣的詞（臥底自己也不知道自己是臥底）。輪流用一句話描述自己的詞（不能直接說出那個詞），每輪描述完大家投票，最高票的人出局（平手就沒人出局）。<b>臥底被投出去就是平民贏</b>；臥底撐到最後剩 3 人時還沒被抓到就是臥底贏！',
+  init(players, _, s){ const P=PAIRS[Math.floor(Math.random()*PAIRS.length)], flip=Math.random()<.5, civ=flip?P[1]:P[0], spyW=flip?P[0]:P[1];
+    const ids=players.map(p=>p.id).sort(()=>Math.random()-.5), nSpy=players.length>=7?2:1, spies=ids.slice(0,nSpy), _priv={};
+    players.forEach(p=>_priv[p.id]={word: spies.includes(p.id)?spyW:civ});
+    return { _priv, _spies:spies, _civ:civ, _spyW:spyW, alive:players.map(p=>p.id), stage:'desc', round:1, descs:[], said:[], votes:{}, voted:[], msg:'', moves:0 }; },
+  action(s, pid, a){
+    if(!s.alive.includes(pid)) return;
+    const myWord=s._priv[pid].word, nm=id=>s.players.find(p=>p.id===id).name;
+    if(a.t==='desc' && s.stage==='desc' && s.players[s.turn].id===pid){
+      const t=String(a.text||'').trim().slice(0,30); if(!t || t.includes(myWord)) return;
+      s.descs.push({pid, text:t, round:s.round}); s.said.push(pid); s.moves++;
+      const next=s.alive.find(id=>!s.said.includes(id));
+      if(next){ s.turn=s.players.findIndex(p=>p.id===next); return; }
+      s.stage='vote'; s.votes={}; s.voted=[]; s.msg='描述完畢，開始投票！'; return; }
+    if(a.t==='vote' && s.stage==='vote' && !s.voted.includes(pid) && s.alive.includes(a.to) && a.to!==pid){
+      s.votes[a.to]=(s.votes[a.to]||0)+1; s.voted.push(pid); s.moves++;
+      if(s.voted.length<s.alive.length) return;
+      const mx=Math.max(...Object.values(s.votes)), top=Object.keys(s.votes).filter(k=>s.votes[k]===mx);
+      if(top.length===1){ s.alive=s.alive.filter(x=>x!==top[0]); s.msg=`${nm(top[0])} 被投出局（${mx} 票）${s._spies.includes(top[0])?'——是臥底！':'——是平民…'}`; }
+      else s.msg='平手，這輪沒有人出局';
+      const spyAlive=s._spies.filter(x=>s.alive.includes(x)).length;
+      const end=(spyWin,note)=>{ s.phase='ended'; s.winners=s.players.map(p=>p.id).filter(id=>s._spies.includes(id)===spyWin); s.note=note;
+        s.reveal={civ:s._civ, spyW:s._spyW, spies:s._spies}; };
+      if(!spyAlive) return end(false,'臥底全部被抓到，平民獲勝！');
+      if(s.alive.length<=3 || spyAlive>=s.alive.length-spyAlive) return end(true,'臥底撐到最後，臥底獲勝！');
+      s.round++; s.stage='desc'; s.said=[]; s.turn=s.players.findIndex(p=>p.id===s.alive[(s.round-1)%s.alive.length]); }
+  },
+  ai(s, me, lv){
+    if(s.stage!=='desc') return null;
+    const H=hintsOf(s._priv[me].word), P=PAIRS.find(p=>p[0]===s._priv[me].word||p[1]===s._priv[me].word), shared=P[2];
+    const used=new Set(s.descs.map(d=>d.text)), rnd=a=>a[Math.floor(Math.random()*a.length)];
+    let pool = lv===0 ? H : H.filter(h=>!used.has(h));
+    if(lv===2 && s.round===1) pool=pool.filter(h=>shared.includes(h)).length ? pool.filter(h=>shared.includes(h)) : pool;
+    if(!pool.length) pool=H;
+    return {t:'desc', text:rnd(pool)};
+  },
+  react(s, me, lv){
+    if(s.stage!=='vote' || s.voted.includes(me) || !s.alive.includes(me)) return null;
+    const H=hintsOf(s._priv[me].word), others=s.alive.filter(x=>x!==me), rnd=a=>a[Math.floor(Math.random()*a.length)];
+    let to=rnd(others);
+    if(lv>0){ const sus=x=>{ let v=0; s.descs.filter(d=>d.pid===x).forEach(d=>{ v+= H.some(h=>d.text.includes(h)) ? -1 : 1; }); if(lv===2) v+=(s.votes[x]||0)*0.6; return v+Math.random()*(lv===1?1.2:0.4); };
+      to=others.sort((a,b)=>sus(b)-sus(a))[0]; }
+    return {delay:1200+Math.random()*2500, a:{t:'vote', to}};
+  },
+  botDelay:()=>1500+Math.random()*1500,
+  tag:(s,p)=> !s.alive ? '' : !s.alive.includes(p.id) ? '❌ 出局' : s.stage==='vote' ? (s.voted.includes(p.id)?'已投票':'投票中') : (s.said.includes(p.id)?'已描述':''),
+  endNote:(s,nameOf)=> s.reveal ? `<div class="muted" style="font-size:16px;margin-top:6px">平民詞：<b>${s.reveal.civ}</b>・臥底詞：<b>${s.reveal.spyW}</b><br>臥底是：${esc(s.reveal.spies.map(nameOf).join('、'))}</div><div class="muted">${esc(s.note||'')}</div>` : '',
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    const alive=s.alive.includes(myId), keep=area.querySelector('#dIn')?.value||'';
+    let h=`<div class="word">你的詞<b>${esc(mine?.word||'')}</b><span class="muted">（臥底不知道自己是臥底）</span></div><div class="info">${esc(s.msg||'')}</div>`;
+    for(let r=1;r<=s.round;r++){ const ds=s.descs.filter(d=>d.round===r); if(!ds.length) continue;
+      h+=`<div class="rnd">第 ${r} 輪</div><ul class="desc">${ds.map(d=>`<li class="${s.alive.includes(d.pid)?'':'out'}"><span class="n">${esc(nameOf(d.pid))}</span><span>${esc(d.text)}</span></li>`).join('')}</ul>`; }
+    if(s.phase==='playing'){
+      if(s.stage==='desc' && myTurn && alive) h+=`<div class="row" style="margin-top:10px"><input id="dIn" maxlength="30" placeholder="用一句話描述（不能說出詞）"><button id="dBtn">送出</button></div><div id="dErr" class="muted center"></div>`;
+      if(s.stage==='vote' && alive && !s.voted.includes(myId)) h+=`<div class="center" style="margin-top:10px">🗳️ 你覺得誰是臥底？</div><div class="votes">${s.alive.filter(x=>x!==myId).map(x=>`<button class="secondary" data-v="${x}">${esc(nameOf(x))}</button>`).join('')}</div>`;
+    }
+    area.innerHTML=h;
+    const inp=area.querySelector('#dIn');
+    if(inp){ inp.value=keep; const go=()=>{ const t=inp.value.trim(); if(!t) return; if(t.includes(mine.word)){ area.querySelector('#dErr').textContent='不能直接說出你的詞喔！'; return; } inp.value=''; send({t:'desc', text:t}); };
+      area.querySelector('#dBtn').onclick=go; inp.onkeydown=e=>{ if(e.key==='Enter') go(); }; inp.focus(); }
+    area.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>send({t:'vote', to:b.dataset.v}));
+    if(s.phase==='playing'){ if(!alive) return '❌ 你已出局，觀戰中';
+      if(s.stage==='vote') return s.voted.includes(myId)?'已投票，等其他人…':'🗳️ 投票時間';
+      return myTurn ? '👉 輪到你描述' : null; }
+  }
+});
+</script></body></html>

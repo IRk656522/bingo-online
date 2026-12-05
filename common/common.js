@@ -37,7 +37,7 @@ function startApp(G){
       <div id="hostSettings" class="hidden" style="margin-top:14px">
         <div id="diffBox" class="hidden"><label class="muted">電腦難度</label>
           <select id="diffSel"><option value="0">😊 簡單</option><option value="1" selected>😐 普通</option><option value="2">😈 困難</option></select>
-          ${(G.maxBots||1)>1?`<label class="muted">電腦人數</label><select id="botSel">${Array.from({length:G.maxBots},(_,i)=>`<option value="${i+1}" ${i+1===(G.defBots||1)?'selected':''}>${i+1} 位電腦</option>`).join('')}</select>`:''}</div>
+          ${(G.maxBots||1)>1||G.minBots===0?`<label class="muted">電腦人數</label><select id="botSel">${Array.from({length:(G.maxBots||1)-(G.minBots??1)+1},(_,k)=>{ const i=k+(G.minBots??1); return `<option value="${i}" ${i===(G.defBots??1)?'selected':''}>${i?i+' 位電腦':'不要電腦'}</option>`; }).join('')}</select>`:''}</div>
         ${G.settingsHtml||''}
         <button id="startBtn">開始遊戲</button>
       </div>
@@ -59,7 +59,7 @@ function startApp(G){
   </div>
   <div id="fx" class="hidden"></div>`;
 
-  let solo=false, level=1, botTimer=null;
+  let solo=false, level=1, botTimer=null; const reactT={};
   let peer, isHost=false, myId, roomCode, hostConn, state=null, view=null, fxShownFor=null;
   const conns = {};
   $('nameInput').value = localStorage.getItem('bingoName') || '';
@@ -94,7 +94,7 @@ function startApp(G){
     botTimer=null;
     if(state.phase!=='playing') return;
     const cur=state.players[state.turn]; if(!cur?.bot) return;
-    const a = G.ai(state, cur.id, level); if(a) doAction(cur.id, a);
+    const a = G.ai ? G.ai(state, cur.id, level) : null; if(a) doAction(cur.id, a);
   }
   function hostHandle(pid, msg, conn){
     if(msg.type==='join'){
@@ -123,7 +123,7 @@ function startApp(G){
     if(state.players.length < G.minPlayers){ alert(`至少要 ${G.minPlayers} 人才能開始`); return; }
     const settings = G.readSettings ? G.readSettings() : {};
     if(solo){ level=+$('diffSel').value; const nb=$('botSel')?+$('botSel').value:1;
-      state.players=[state.players[0], ...Array.from({length:nb},(_,i)=>({id:'bot'+(i||''), name:`電腦${nb>1?'ABC'[i]:''}🤖（${LV[level]}）`, bot:true}))]; }
+      state.players=[state.players[0], ...Array.from({length:nb},(_,i)=>({id:'bot'+(i||''), name:`電腦${nb>1?'ABCDEFG'[i]:''}🤖（${LV[level]}）`, bot:true}))]; }
     for(const k of Object.keys(state)) if(!['players'].includes(k)) delete state[k];
     Object.assign(state, { phase:'playing', winners:[], draw:false, note:'', turn:Math.floor(Math.random()*state.players.length) });
     Object.assign(state, G.init(state.players, settings, state));
@@ -134,7 +134,10 @@ function startApp(G){
     const p = pub(state), priv = state._priv || {};
     for(const [pid,c] of Object.entries(conns)) if(c.open) c.send({type:'state', state:{...p, mine:priv[pid]}});
     view = {...p, mine:priv[myId]}; render();
-    if(solo && state.phase==='playing' && state.players[state.turn]?.bot && !botTimer) botTimer=setTimeout(botMove, 600+Math.random()*700);
+    if(solo && state.phase==='playing' && state.players[state.turn]?.bot && !botTimer && G.ai) botTimer=setTimeout(botMove, G.botDelay ? G.botDelay(state) : 600+Math.random()*700);
+    // 非輪流的即時動作（搶答、拍牌、同時出拳）：G.react 回傳 {a, delay}
+    if(solo && state.phase==='playing' && G.react) for(const p of state.players) if(p.bot && !reactT[p.id]){
+      const r = G.react(state, p.id, level); if(r) reactT[p.id]=setTimeout(()=>{ reactT[p.id]=null; doAction(p.id, r.a); }, r.delay); }
   }
 
   /* 玩家 */
@@ -188,7 +191,7 @@ function startApp(G){
     const note = (G.endNote ? G.endNote(view, nameOf) : '') + (view.note ? `<div class="muted">${esc(view.note)}</div>` : '');
     $('resultText').innerHTML = view.draw ? `🤝 平手！${note}`
       : iWin ? `<span class="win">🏆 你贏了！</span>${note}`
-      : `<span class="lose">😢 你輸了</span><div class="muted" style="font-size:16px;margin-top:6px">贏家：${esc(view.winners.map(nameOf).join('、'))}</div>${note}`;
+      : `<span class="lose">😢 你輸了</span>${view.winners.length?`<div class="muted" style="font-size:16px;margin-top:6px">贏家：${esc(view.winners.map(nameOf).join('、'))}</div>`:''}${note}`;
     const key = JSON.stringify([view.winners, view.draw, view.moves]);
     if(fxShownFor!==key){ fxShownFor=key; view.draw ? drawFx() : iWin ? celebrate() : explode(); }
   }
@@ -198,7 +201,7 @@ function startApp(G){
   $('soloBtn').onclick = startSolo;
   $('joinBtn').onclick = () => joinRoom($('codeInput').value);
   $('startBtn').onclick = startGame;
-  $('againBtn').onclick = () => { fxStop?.(); for(const k of Object.keys(state)) if(k!=='players') delete state[k]; Object.assign(state,{phase:'lobby',winners:[],draw:false,turn:0}); broadcast(); };
+  $('againBtn').onclick = () => { fxStop?.(); Object.keys(reactT).forEach(k=>{ clearTimeout(reactT[k]); reactT[k]=null; }); clearTimeout(botTimer); botTimer=null; for(const k of Object.keys(state)) if(k!=='players') delete state[k]; Object.assign(state,{phase:'lobby',winners:[],draw:false,turn:0}); broadcast(); };
   $('copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(inviteUrl()); $('copyBtn').textContent='已複製！'; } catch { prompt('複製這個連結', inviteUrl()); } };
   const qRoom = new URLSearchParams(location.search).get('room');
   if(qRoom){ $('codeInput').value=qRoom.toUpperCase(); $('createBtn').classList.add('hidden'); $('soloBtn').classList.add('hidden'); $('homeMsg').textContent='輸入暱稱後按「加入房間」'; if($('nameInput').value) joinRoom(qRoom); }

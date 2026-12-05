@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=12"><script src="../common/common.js?v=12"></script>
+<style>
+.dice3 { display:flex; justify-content:center; gap:8px; font-size:min(16vw,70px); min-height:90px; }
+.dice3 span { animation:roll .5s ease-out; display:inline-block; }
+@keyframes roll { from { transform:rotate(-360deg) scale(.3); } }
+.val { text-align:center; font-size:20px; font-weight:800; margin-bottom:8px; }
+.acts { display:flex; gap:8px; } .acts button { margin:0; }
+.board { margin-top:12px; } .board div { display:flex; justify-content:space-between; align-items:center; background:#0f172a; border-radius:8px; padding:6px 10px; margin:4px 0; }
+.board div.w { outline:2px solid #facc15; } .board .d { font-size:26px; }
+</style></head><body><script>
+const F=['','⚀','⚁','⚂','⚃','⚄','⚅'];
+const val=d=> d[0]===d[1]&&d[1]===d[2] ? 100+d[0] : d[0]+d[1]+d[2];
+const vname=d=> d[0]===d[1]&&d[1]===d[2] ? '豹子 '+d[0]+'！' : val(d)+' 點';
+const roll=()=>[1,2,3].map(()=>1+Math.floor(Math.random()*6));
+startApp({ id:'dicebig', title:'骰子比大小', icon:'🎯', minPlayers:2, maxPlayers:8, maxBots:5, defBots:2,
+  rule:'每回合大家輪流擲 3 顆骰子，點數加起來最大的人得 1 分；三顆一樣是「豹子」，比任何點數都大。擲完可以選擇<b>留下</b>，或<b>重擲一次</b>（重擲後不能反悔，可能更小）。打完所有回合，分數最高的人獲勝！',
+  settingsHtml:'<label class="muted">回合數</label><select id="rSel"><option value="3" selected>3 回合</option><option value="5">5 回合</option></select>',
+  readSettings:()=>({r:+document.getElementById('rSel').value}),
+  init(players, set){ return { round:1, rounds:set.r, rolls:{}, used:{}, cur:null, score:Object.fromEntries(players.map(p=>[p.id,0])), last:null, moves:0, done:0 }; },
+  action(s, pid, a){
+    if(s.players[s.turn].id!==pid) return;
+    const next=()=>{ s.rolls[pid]=s.cur; s.cur=null; s.done++; s.moves++;
+      if(s.done<s.players.length){ s.turn=(s.turn+1)%s.players.length; return; }
+      const mx=Math.max(...Object.values(s.rolls).map(val)), win=Object.keys(s.rolls).filter(k=>val(s.rolls[k])===mx);
+      win.forEach(k=>s.score[k]++); s.last={rolls:{...s.rolls}, win, round:s.round};
+      if(s.round>=s.rounds){ const m=Math.max(...Object.values(s.score)); s.phase='ended'; s.winners=Object.keys(s.score).filter(k=>s.score[k]===m); if(s.winners.length===s.players.length) s.draw=true; return; }
+      s.round++; s.rolls={}; s.used={}; s.done=0; s.turn=(s.turn+1)%s.players.length; };
+    if(a.t==='roll' && !s.cur){ s.cur=roll(); return; }
+    if(a.t==='keep' && s.cur) return next();
+    if(a.t==='reroll' && s.cur && !s.used[pid]){ s.used[pid]=true; s.cur=roll(); return next(); }
+  },
+  ai(s, me, lv){
+    if(!s.cur) return {t:'roll'};
+    const v=val(s.cur), best=Math.max(0,...Object.values(s.rolls).map(val)), left=s.players.length-s.done-1;
+    if(lv===0) return {t: Math.random()<.5?'keep':'reroll'};
+    if(lv===1) return {t: v<10?'reroll':'keep'};
+    // 困難：還要贏過已經擲的人，後面越多人要的點數越高
+    if(v>=100) return {t:'keep'}; if(v<best) return {t:'reroll'}; return {t: v < 10.5+left*1.2 ? 'reroll':'keep'};
+  },
+  tag:(s,p)=> s.score ? s.score[p.id]+' 分' : '',
+  render({state:s, myId, myTurn, send, area, nameOf}){
+    const me=myTurn, key=JSON.stringify(s.cur)+s.moves, anim=area._k!==key; area._k=key;
+    let h=`<div class="center muted">第 ${s.round} / ${s.rounds} 回合</div>`;
+    if(s.phase==='playing'){
+      const who=s.players[s.turn];
+      h+=`<div class="dice3">${(s.cur||[]).map(d=>`<span ${anim?'':'style="animation:none"'}>${F[d]}</span>`).join('') || '<span style="font-size:20px;color:var(--muted);align-self:center">'+(me?'按「擲骰子」':'等待 '+esc(who.name)+' 擲骰…')+'</span>'}</div>
+        <div class="val">${s.cur?esc(who.name)+'：'+vname(s.cur):''}</div>`;
+      if(me) h+= s.cur ? `<div class="acts"><button class="secondary" id="keep">✋ 留下</button><button id="rr" ${s.used[myId]?'disabled':''}>🔄 重擲一次</button></div>` : `<button id="roll">🎲 擲骰子</button>`;
+    }
+    const R = s.phase==='playing' ? s.rolls : s.last?.rolls||{};
+    h+=`<div class="board">${s.players.filter(p=>R[p.id]).map(p=>`<div class="${s.phase!=='playing'&&s.last?.win.includes(p.id)?'w':''}"><span>${esc(p.name)}</span><span><span class="d">${R[p.id].map(d=>F[d]).join('')}</span> ${vname(R[p.id])}</span></div>`).join('')}</div>`;
+    if(s.last && s.phase==='playing') h+=`<div class="center muted" style="margin-top:8px">上一回合：${esc(s.last.win.map(nameOf).join('、'))} 得分</div>`;
+    area.innerHTML=h;
+    area.querySelector('#roll')?.addEventListener('click',()=>send({t:'roll'}));
+    area.querySelector('#keep')?.addEventListener('click',()=>send({t:'keep'}));
+    area.querySelector('#rr')?.addEventListener('click',()=>send({t:'reroll'}));
+    if(s.phase==='playing') return me ? '👉 輪到你' : null;
+  }
+});
+</script></body></html>

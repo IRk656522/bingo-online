@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=12"><script src="../common/common.js?v=12"></script>
+<style>
+.pc { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:46px; height:66px; background:#fff; color:#111; border-radius:8px; font-weight:800; font-size:18px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
+.pc.red { color:#dc2626; } .pc.back { background:repeating-linear-gradient(45deg,#4338ca,#4338ca 6px,#6366f1 6px,#6366f1 12px); }
+.pc.big { width:110px; height:156px; font-size:44px; border-radius:14px; }
+.row { display:flex; gap:5px; justify-content:center; flex-wrap:wrap; }
+.seat { background:#0f172a; border-radius:12px; padding:8px; margin:6px 0; }
+.seat.me { outline:2px solid var(--accent); } .seat.now { box-shadow:0 0 0 2px #facc15; }
+.seat .hd { display:flex; justify-content:space-between; font-size:14px; margin-bottom:6px; }
+.dealer { background:#14532d; border-radius:12px; padding:10px; text-align:center; margin-bottom:8px; }
+.acts { display:flex; gap:8px; margin-top:8px; } .acts button { margin:0; }
+.res { font-weight:800; } .res.w { color:#4ade80; } .res.l { color:#f87171; }
+</style></head><body><script>
+const RN=['A','2','3','4','5','6','7','8','9','10','J','Q','K'], SU=['♠','♥','♦','♣'];
+const cardHtml=c=>{ const su=Math.floor(c/13); return `<div class="pc ${su===1||su===2?'red':''}"><span>${RN[c%13]}</span><span>${SU[su]}</span></div>`; };
+const total=h=>{ let t=0, a=0; h.forEach(c=>{ const r=c%13; if(r===0){ a++; t+=11; } else t+=Math.min(10,r+1); }); while(t>21&&a){ t-=10; a--; } return {t, soft:a>0}; };
+const bj=h=>h.length===2&&total(h).t===21;
+startApp({ id:'blackjack', title:'21 點', icon:'🂡', minPlayers:1, maxPlayers:6, minBots:0, maxBots:4, defBots:1,
+  rule:'大家一起跟<b>電腦莊家</b>比。每人先拿 2 張牌，J、Q、K 算 10，A 算 1 或 11。輪到你時選「要牌」或「停牌」，越接近 21 越好，<b>超過 21 就爆了</b>。大家都停牌後，莊家會一直補牌到 17 點以上。比莊家大贏 1 籌碼、比莊家小輸 1 籌碼、一樣不輸不贏；拿到 A＋10 點牌（Black Jack）贏 1.5。打完所有回合，籌碼最多的人獲勝！',
+  settingsHtml:'<label class="muted">回合數</label><select id="rSel"><option value="3">3 回合</option><option value="5" selected>5 回合</option><option value="8">8 回合</option></select>',
+  readSettings:()=>({r:+document.getElementById('rSel').value}),
+  init(players, set, s){ const st={ round:0, rounds:set.r, chips:Object.fromEntries(players.map(p=>[p.id,10])), moves:0 }; this._deal(st, players); s.turn=st.turn; return st; },
+  _deal(s, players){ const d=[...Array(52).keys()]; for(let i=51;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+    s._deck=d; s.round++; s.stage='play'; s.result=null; s.hands={}; s.st={};
+    players.forEach(p=>{ s.hands[p.id]=[d.pop(),d.pop()]; s.st[p.id]=bj(s.hands[p.id])?'bj':'play'; });
+    const f=players.findIndex(p=>s.st[p.id]==='play'); s.turn=f<0?0:f;
+    s.dealer=[d.pop()]; s._hole=d.pop(); },
+  action(s, pid, a, ctx){
+    // 輪到的人一開始就 Black Jack（不用動作）時，任何人送 tick 讓遊戲往下走
+    if(a.t==='tick'){ if(s.stage==='play' && s.st[s.players[s.turn].id]!=='play') this._advance(s, ctx); return; }
+    if(s.stage!=='play' || s.players[s.turn].id!==pid || s.st[pid]!=='play') return;
+    if(a.t==='hit'){ s.hands[pid].push(s._deck.pop()); const t=total(s.hands[pid]).t; if(t>21) s.st[pid]='bust'; else if(t===21) s.st[pid]='stand'; }
+    else if(a.t==='stand') s.st[pid]='stand'; else return;
+    s.moves++; this._advance(s, ctx);
+  },
+  _advance(s, ctx){
+    if(s.st[s.players[s.turn].id]==='play') return;
+    for(let k=1;k<=s.players.length;k++){ const i=s.turn+k; if(i<s.players.length && s.st[s.players[i].id]==='play'){ s.turn=i; return; } if(i>=s.players.length) break; }
+    // 大家都好了：莊家開牌、補牌
+    s.dealer.push(s._hole); s._hole=null; while(total(s.dealer).t<17) s.dealer.push(s._deck.pop());
+    const D=total(s.dealer).t, dbj=bj(s.dealer); s.result={};
+    for(const p of s.players){ const h=s.hands[p.id], t=total(h).t, st=s.st[p.id]; let r;
+      if(st==='bust') r=-1; else if(st==='bj') r= dbj?0:1.5; else if(dbj) r=-1; else if(D>21||t>D) r=1; else if(t===D) r=0; else r=-1;
+      s.result[p.id]=r; s.chips[p.id]+=r; }
+    s.stage='show'; const rd=s.round;
+    ctx.later(3500, st=>{ if(st.round!==rd) return;
+      if(st.round>=st.rounds){ st.phase='ended';
+        if(st.players.length===1){ const id=st.players[0].id, c=st.chips[id]; st.winners=c>10?[id]:[]; st.draw=c===10; st.note=`從 10 籌碼變成 ${c} 籌碼`; return; }
+        const m=Math.max(...Object.values(st.chips)); st.winners=Object.keys(st.chips).filter(k=>st.chips[k]===m); if(st.winners.length===st.players.length) st.draw=true; return; }
+      this._deal(st, st.players); this._advance(st, ctx); });
+  },
+  ai(s, me, lv){
+    if(s.stage!=='play' || s.st[me]!=='play') return null;
+    const {t, soft}=total(s.hands[me]), up=s.dealer[0]%13, u= up===0?11:Math.min(10,up+1);
+    if(lv===0) return {t: t<15 && Math.random()<.75 ? 'hit':'stand'};
+    if(lv===1) return {t: t<17?'hit':'stand'};
+    if(soft){ if(t<=17) return {t:'hit'}; if(t===18) return {t: u>=9?'hit':'stand'}; return {t:'stand'}; }
+    if(t<=11) return {t:'hit'}; if(t===12) return {t: u>=4&&u<=6?'stand':'hit'}; if(t<=16) return {t: u<=6?'stand':'hit'}; return {t:'stand'};
+  },
+  react(s){ return s.stage==='play' && s.st[s.players[s.turn].id]!=='play' ? {delay:600, a:{t:'tick'}} : null; },
+  tag:(s,p)=> s.chips ? '💰 '+s.chips[p.id] : '',
+  render({state:s, myId, myTurn, send, area}){
+    const D=s.dealer, show=s.stage==='show'||s.phase!=='playing';
+    const word={play:'',stand:'停牌',bust:'💥 爆了',bj:'🂡 Black Jack'};
+    let h=`<div class="center muted">第 ${s.round} / ${s.rounds} 回合</div><div class="dealer"><div class="muted" style="color:#bbf7d0">莊家 ${show?'・'+total(D).t+' 點':''}</div><div class="row">${D.map(cardHtml).join('')}${show?'':'<div class="pc back"></div>'}</div></div>`;
+    h+=s.players.map((p,i)=>{ const hd=s.hands[p.id], r=s.result?.[p.id];
+      return `<div class="seat ${p.id===myId?'me':''} ${s.stage==='play'&&i===s.turn&&s.st[p.id]==='play'?'now':''}"><div class="hd"><span>${esc(p.name)}・${total(hd).t} 點 ${word[s.st[p.id]]}</span><span>${r!=null?`<span class="res ${r>0?'w':r<0?'l':''}">${r>0?'+'+r:r===0?'平手':r}</span>`:''} 💰${s.chips[p.id]}</span></div><div class="row">${hd.map(cardHtml).join('')}</div></div>`; }).join('');
+    const can=myTurn && s.stage==='play' && s.st[myId]==='play';
+    if(s.phase==='playing') h+=`<div class="acts"><button id="hit" ${can?'':'disabled'}>👆 要牌</button><button class="secondary" id="stand" ${can?'':'disabled'}>✋ 停牌</button></div>`;
+    area.innerHTML=h;
+    if(s.phase==='playing' && s.stage==='play' && s.st[s.players[s.turn].id]!=='play' && area._tick!==s.round){ area._tick=s.round; setTimeout(()=>send({t:'tick'}),700); }
+    area.querySelector('#hit')?.addEventListener('click',()=>send({t:'hit'}));
+    area.querySelector('#stand')?.addEventListener('click',()=>send({t:'stand'}));
+    if(s.phase==='playing') return s.stage==='show' ? '莊家開牌！' : can ? '👉 要牌還是停牌？' : (s.st[myId]!=='play'?'等其他人…':null);
+  }
+});
+</script></body></html>

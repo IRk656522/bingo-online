@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>連線小遊戲</title>
 <script>/* 舊的賓果邀請連結 ?room= 轉到賓果 */ if(location.search.includes('room=')) location.replace('bingo/'+location.search);</script>
-<link rel="stylesheet" href="common/common.css?v=10">
+<link rel="stylesheet" href="common/common.css?v=12">
 <style>
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px; }
 .t { position:relative; aspect-ratio:1; background:var(--card); border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; text-decoration:none; color:var(--text); border:2px solid transparent; overflow:hidden; transition:transform .15s, border-color .15s; }
@@ -11,24 +11,46 @@
 .t .d { position:absolute; inset:0; background:rgba(79,70,229,.96); display:flex; align-items:center; justify-content:center; text-align:center; padding:10px; font-size:13px; line-height:1.5; opacity:0; transition:opacity .2s; }
 .t:hover, .t.show { border-color:var(--accent); transform:translateY(-3px); }
 .t:hover .d, .t.show .d { opacity:1; }
+h2 { font-size:19px; margin:22px 0 10px; } h2 span { font-size:13px; color:var(--muted); font-weight:400; margin-left:6px; }
 .tip { text-align:center; color:var(--muted); font-size:13px; margin-top:14px; }
 </style></head>
 <body><div class="wrap">
 <h1>🎮 連線小遊戲</h1>
 <p class="center muted">開房間 → 朋友掃 QR Code → 一起玩<br>或 🤖 單人跟電腦玩（簡單／普通／困難）</p>
+<h2>🎉 派對 <span>人多最好玩・7 個</span></h2>
 <div class="grid">
-  <a class="t" href="bingo/"><span class="i">🎱</span><span class="n">賓果連線</span><span class="d">2～8 人<br>輪流選數字，先連滿 N 條線</span></a>
-  <a class="t" href="bigtwo/"><span class="i">🃏</span><span class="n">大老二</span><span class="d">2～4 人<br>最先出完手牌的人贏</span></a>
+  <a class="t" href="spy/"><span class="i">🕵️</span><span class="n">誰是臥底</span><span class="d">3～8 人<br>描述詞語、投票抓出拿到不同詞的臥底</span></a>
+  <a class="t" href="draw/"><span class="i">🎨</span><span class="n">你畫我猜</span><span class="d">2～8 人<br>輪流畫圖，其他人搶答</span></a>
+  <a class="t" href="reflex/"><span class="i">⚡</span><span class="n">快手反應</span><span class="d">2～8 人<br>畫面變綠色最快按的人得分</span></a>
   <a class="t" href="dice/"><span class="i">🎲</span><span class="n">吹牛骰子</span><span class="d">2～6 人<br>喊數量或抓吹牛，輸的爆炸</span></a>
   <a class="t" href="guess/"><span class="i">💣</span><span class="n">終極密碼</span><span class="d">2～10 人<br>猜中密碼的人爆炸</span></a>
-  <a class="t" href="ab/"><span class="i">🔢</span><span class="n">猜數字 1A2B</span><span class="d">2～8 人<br>輪流猜密碼，先猜到 4A 就贏</span></a>
-  <a class="t" href="mines/"><span class="i">💥</span><span class="n">踩地雷對戰</span><span class="d">2～4 人<br>輪流翻格子，踩到雷就出局</span></a>
+  <a class="t" href="rps/"><span class="i">✊</span><span class="n">剪刀石頭布</span><span class="d">2～6 人<br>同時出拳，先拿到目標分數贏</span></a>
+  <a class="t" href="dicebig/"><span class="i">🎯</span><span class="n">骰子比大小</span><span class="d">2～8 人<br>擲 3 顆骰子比點數，可重擲一次</span></a>
+</div>
+<h2>🃏 牌類 <span>撲克牌、UNO・5 個</span></h2>
+<div class="grid">
+  <a class="t" href="bigtwo/"><span class="i">🃏</span><span class="n">大老二</span><span class="d">2～4 人<br>最先出完手牌的人贏</span></a>
+  <a class="t" href="uno/"><span class="i">🌈</span><span class="n">UNO</span><span class="d">2～6 人<br>顏色或數字對得上就能出</span></a>
+  <a class="t" href="slap/"><span class="i">💓</span><span class="n">心臟病</span><span class="d">2～6 人<br>翻牌喊數字，對到就搶拍</span></a>
+  <a class="t" href="blackjack/"><span class="i">🂡</span><span class="n">21 點</span><span class="d">1～6 人<br>跟莊家比誰接近 21 點</span></a>
   <a class="t" href="memory/"><span class="i">🎴</span><span class="n">翻牌記憶</span><span class="d">2～4 人<br>翻到一對得分，記性大考驗</span></a>
-  <a class="t" href="battleship/"><span class="i">🚢</span><span class="n">海戰棋</span><span class="d">2 人<br>猜對方船的位置開炮</span></a>
+</div>
+<h2>♟️ 棋類 <span>兩人對弈・7 個</span></h2>
+<div class="grid">
+  <a class="t" href="xiangqi/"><span class="i">🀄</span><span class="n">象棋</span><span class="d">2 人<br>標準象棋，將死對方就贏</span></a>
+  <a class="t" href="banqi/"><span class="i">🀫</span><span class="n">暗棋</span><span class="d">2 人<br>棋子蓋著翻，大吃小、兵吃帥</span></a>
+  <a class="t" href="checkers/"><span class="i">⭐</span><span class="n">跳棋</span><span class="d">2～6 人<br>連續跳躍，先全部到對面</span></a>
+  <a class="t" href="gomoku/"><span class="i">⚫</span><span class="n">五子棋</span><span class="d">2 人<br>先連成五顆就贏</span></a>
   <a class="t" href="othello/"><span class="i">⚪</span><span class="n">黑白棋</span><span class="d">2 人<br>夾住對方棋子翻成自己的</span></a>
   <a class="t" href="connect4/"><span class="i">🔴</span><span class="n">四子棋</span><span class="d">2 人<br>棋子往下掉，先連四顆就贏</span></a>
-  <a class="t" href="gomoku/"><span class="i">⚫</span><span class="n">五子棋</span><span class="d">2 人<br>先連成五顆就贏</span></a>
   <a class="t" href="tictactoe/"><span class="i">⭕</span><span class="n">井字遊戲</span><span class="d">2 人<br>三顆連一線，一局一分鐘</span></a>
+</div>
+<h2>🧠 益智推理 <span>動動腦・4 個</span></h2>
+<div class="grid">
+  <a class="t" href="bingo/"><span class="i">🎱</span><span class="n">賓果連線</span><span class="d">2～8 人<br>輪流選數字，先連滿 N 條線</span></a>
+  <a class="t" href="ab/"><span class="i">🔢</span><span class="n">猜數字 1A2B</span><span class="d">2～8 人<br>輪流猜密碼，先猜到全對就贏</span></a>
+  <a class="t" href="mines/"><span class="i">💥</span><span class="n">踩地雷對戰</span><span class="d">2～4 人<br>輪流翻格子，踩到雷就出局</span></a>
+  <a class="t" href="battleship/"><span class="i">🚢</span><span class="n">海戰棋</span><span class="d">2 人<br>猜對方船的位置開炮</span></a>
 </div>
 <p class="tip" id="tip">滑鼠移到方格上看說明</p>
 </div>

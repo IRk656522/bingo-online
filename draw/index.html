@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=12"><script src="../common/common.js?v=12"></script>
+<style>
+.cv { width:100%; aspect-ratio:1; background:#fff; border-radius:12px; touch-action:none; display:block; }
+.tools { display:flex; gap:6px; margin-top:8px; align-items:center; flex-wrap:wrap; }
+.tools .c { width:32px; height:32px; border-radius:50%; border:3px solid #334155; cursor:pointer; }
+.tools .c.on { border-color:#fff; } .tools button { width:auto; margin:0; padding:8px 12px; font-size:14px; }
+.top { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.hint { font-size:22px; font-weight:800; letter-spacing:6px; } .hint.me { color:#facc15; letter-spacing:2px; }
+.timer { font-size:20px; font-weight:800; color:#f97316; }
+.chat { list-style:none; padding:0; margin:8px 0 0; max-height:150px; overflow:auto; font-size:14px; }
+.chat li { padding:3px 8px; } .chat li.ok { color:#4ade80; font-weight:700; }
+.row { display:flex; gap:8px; margin-top:8px; } .row input { margin:0; } .row button { margin:0; width:80px; }
+.ans { text-align:center; font-size:20px; margin-top:6px; } .ans b { color:#facc15; }
+</style></head><body><script>
+// 電腦會畫的圖（座標 0~1000）
+const C=(cx,cy,r,a0=0,a1=360,n=28)=>{ const p=[]; for(let i=0;i<=n;i++){ const a=(a0+(a1-a0)*i/n)*Math.PI/180; p.push(Math.round(cx+r*Math.cos(a)),Math.round(cy+r*Math.sin(a))); } return p; };
+const L=(...xy)=>xy;
+const LIB={
+ '太陽':[C(500,500,180),L(500,250,500,120),L(500,750,500,880),L(250,500,120,500),L(750,500,880,500),L(320,320,230,230),L(680,320,770,230),L(320,680,230,770),L(680,680,770,770)],
+ '房子':[L(250,500,250,850,750,850,750,500),L(200,520,500,220,800,520),L(440,850,440,680,560,680,560,850),L(300,560,400,560,400,640,300,640,300,560),L(620,330,620,220,690,220,690,400)],
+ '樹':[L(450,900,450,600,550,600,550,900),C(500,420,230),C(400,470,90,0,360,16),C(600,360,90,0,360,16)],
+ '魚':[C(450,500,250,30,330),L(666,375,850,300,850,700,666,625),C(330,450,25,0,360,10),C(480,520,140,-50,50,10)],
+ '貓':[C(500,560,250),L(290,420,300,180,420,330),L(580,330,700,180,710,420),C(410,520,25,0,360,10),C(590,520,25,0,360,10),L(480,600,500,620,520,600),L(250,620,80,580),L(250,660,80,700),L(750,620,920,580),L(750,660,920,700)],
+ '雨傘':[C(500,500,330,180,360),L(170,500,280,450,390,500,500,450,610,500,720,450,830,500),L(500,500,500,850),C(440,850,60,0,180,10)],
+ '蘋果':[C(420,560,220,60,300),C(580,560,220,-120,120),L(500,360,520,220),C(600,260,70,180,360,12)],
+ '汽車':[L(120,650,120,520,280,500,360,380,640,380,740,500,880,520,880,650,120,650),C(280,660,80),C(720,660,80),L(390,400,390,500),L(500,400,500,500),L(610,400,610,500)],
+ '花':[C(500,350,70),C(500,230,70,0,360,16),C(620,350,70,0,360,16),C(500,470,70,0,360,16),C(380,350,70,0,360,16),L(500,520,500,900),L(500,720,620,640),L(500,780,380,700)],
+ '愛心':[L(500,850,180,500,150,350,220,230,350,200,450,250,500,330,550,250,650,200,780,230,850,350,820,500,500,850)],
+ '星星':[L(500,120,590,390,880,390,650,560,740,840,500,670,260,840,350,560,120,390,410,390,500,120)],
+ '月亮':[C(500,500,320,60,300),C(640,500,250,108,252)],
+ '雪人':[C(500,700,220),C(500,350,140),C(450,320,15,0,360,8),C(550,320,15,0,360,8),L(500,360,600,380,500,390),L(300,600,150,500),L(700,600,850,500)],
+ '笑臉':[C(500,500,330),C(390,420,35,0,360,10),C(610,420,35,0,360,10),C(500,520,180,20,160,16)],
+ '眼鏡':[C(320,520,130),C(680,520,130),L(450,500,500,470,550,500),L(190,500,100,420),L(810,500,900,420)],
+ '杯子':[L(300,250,330,850,670,850,700,250),C(500,250,200,180,360,14),C(730,550,110,-90,90,12)],
+ '船':[L(150,600,850,600,720,780,280,780,150,600),L(500,600,500,150),L(500,170,750,500,500,500)],
+ '蛋糕':[L(220,500,220,850,780,850,780,500,220,500),L(220,650,780,650),L(350,500,350,380),L(500,500,500,380),L(650,500,650,380),L(350,330,350,370),L(500,330,500,370),L(650,330,650,370)]};
+const WORDS=[...Object.keys(LIB),'長頸鹿','大象','企鵝','兔子','蝴蝶','蛇','鳥','烏龜','螃蟹','章魚','手機','電視','電腦','時鐘','鉛筆','剪刀','書包','吉他','籃球','足球','雨','彩虹','山','火山','城堡','飛機','火車','腳踏車','火箭','冰淇淋','漢堡','披薩','西瓜','香蕉','葡萄','雞腿','珍珠奶茶','牙刷','帽子','襪子','鞋子','皇冠','鑰匙','燈泡','雨鞋','風箏','聖誕樹','南瓜','骷髏','機器人','鬼','外星人','恐龍','獨角獸','101大樓'];
+const COLS=['#111','#ef4444','#2563eb','#16a34a','#eab308','#a855f7','#fff'];
+const ROUND=75;
+startApp({ id:'draw', title:'你畫我猜', icon:'🎨', minPlayers:2, maxPlayers:8, maxBots:5, defBots:2,
+  rule:'大家輪流當畫家。畫家會拿到一個題目，在畫布上畫出來（不能寫字！），其他人在下面輸入答案搶答。<b>越快猜對分數越高</b>，畫家也會因為有人猜對而得分。每人都畫完一輪後，分數最高的人獲勝！',
+  init(players, _, s){ s.turn=0; const st={ score:Object.fromEntries(players.map(p=>[p.id,0])), drawn:0, moves:0 }; return st; },
+  _newRound(s, ctx){ const d=s.players[s.turn], pool=d.bot?Object.keys(LIB):WORDS, used=new Set(s._used||[]);
+    let w; do { w=pool[Math.floor(Math.random()*pool.length)]; } while(used.has(w) && used.size<pool.length); s._used=[...used,w];
+    s._word=w; s._priv={[d.id]:{word:w}}; s.len=w.length; s.strokes=[]; s.chat=[]; s.right=[]; s.stage='draw'; s.reveal=null; s.round=(s.round||0)+1;
+    s.endsAt=Date.now()+ROUND*1000; const r=s.round; ctx.later(ROUND*1000, st=>{ if(st.round===r && st.stage==='draw') this._end(st, ctx, '時間到！'); }); },
+  _end(s, ctx, why){ s.stage='show'; s.reveal=s._word; s.msg=why; s.drawn++; const r=s.round;
+    ctx.later(3500, st=>{ if(st.round!==r) return;
+      if(st.drawn>=st.players.length){ const m=Math.max(...Object.values(st.score)); st.phase='ended'; st.winners=Object.keys(st.score).filter(k=>st.score[k]===m); if(st.winners.length===st.players.length) st.draw=true; return; }
+      st.turn=(st.turn+1)%st.players.length; this._newRound(st, ctx); }); },
+  action(s, pid, a, ctx){
+    if(a.t==='begin' && !s.round){ this._newRound(s, ctx); return; }
+    if(s.stage!=='draw') return; const drawer=s.players[s.turn].id;
+    if(a.t==='stroke' && pid===drawer && Array.isArray(a.p) && a.p.length>=2 && a.p.length<=400){ s.strokes.push({c:COLS.includes(a.c)?a.c:'#111', w:Math.min(40,Math.max(4,+a.w||8)), p:a.p.map(v=>Math.max(0,Math.min(1000,Math.round(+v)||0)))}); return; }
+    if(a.t==='clear' && pid===drawer){ s.strokes=[]; return; }
+    if(a.t==='guess' && pid!==drawer && !s.right.includes(pid)){ const g=String(a.text||'').trim().slice(0,20); if(!g) return;
+      if(g===s._word){ s.right.push(pid); const left=Math.max(0,Math.min(1,(s.endsAt-Date.now())/(ROUND*1000))), pts=Math.max(2,Math.round(3+7*left)-(s.right.length-1)); s.score[pid]+=pts; s.score[drawer]+=3; s.moves++;
+        s.chat.push({pid, ok:true, pts});
+        if(s.right.length>=s.players.length-1) this._end(s, ctx, '全部猜對了！'); }
+      else s.chat.push({pid, text:g.replace(new RegExp(s._word,'g'),'＊')}); }
+  },
+  ai(s){ return !s.round ? {t:'begin'} : null; },
+  react(s, me, lv){
+    if(!s.round || s.stage!=='draw') return null; const d=s.players[s.turn];
+    if(d.id===me){ const pic=LIB[s._word]; if(!pic || s.strokes.length>=pic.length) return null;
+      return {delay:1400+Math.random()*900, a:{t:'stroke', c:'#111', w:10, p:pic[s.strokes.length]}}; }
+    if(s.right.includes(me)) return null;
+    // 電腦猜：畫得越多越容易猜中（電腦其實看不到畫，用進度模擬）
+    const pic=LIB[s._word], prog = pic ? s.strokes.length/pic.length : Math.min(1, s.strokes.length/8);
+    const p=[0.08,0.22,0.4][lv]*prog*(1+s.right.length*0.3);
+    const ok=Math.random()<p, wrong=WORDS[Math.floor(Math.random()*WORDS.length)];
+    return {delay:3500+Math.random()*5000-(lv*800), a:{t:'guess', text: ok ? s._word : (wrong===s._word?'不知道':wrong)}};
+  },
+  tag:(s,p)=> s.score ? `${s.score[p.id]} 分${s.stage==='draw'&&s.players[s.turn]?.id===p.id?'・🎨':''}${s.right?.includes(p.id)?'・✅':''}` : '',
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    if(!s.round){ area.innerHTML=`<div class="center" style="padding:30px 0">${myTurn?'<button id="bg">🎨 開始</button>':'等待開始…'}</div>`; area.querySelector('#bg')?.addEventListener('click',()=>send({t:'begin'})); return myTurn?'準備好了嗎？':null; }
+    const drawer=s.players[s.turn].id, amDrawer=drawer===myId && s.stage==='draw', guessed=s.right.includes(myId);
+    const keep=area.querySelector('#gIn')?.value||'';
+    if(area._r!==s.round){ area._r=s.round; area._col='#111'; area._w=10; }
+    const hint = s.reveal ? `<span class="hint me">${esc(s.reveal)}</span>` : amDrawer ? `<span class="hint me">題目：${esc(mine?.word||'')}</span>` : `<span class="hint">${'＿'.repeat(s.len)}</span><span class="muted">（${s.len} 個字）</span>`;
+    area.innerHTML=`<div class="top"><div>${hint}</div><div class="timer" id="tm"></div></div>
+      <canvas class="cv" width="1000" height="1000"></canvas>
+      ${amDrawer?`<div class="tools">${COLS.map(c=>`<div class="c ${c===area._col?'on':''}" data-c="${c}" style="background:${c}"></div>`).join('')}<button class="secondary" data-w="6">細</button><button class="secondary" data-w="14">粗</button><button class="secondary" id="clr">🗑 清除</button></div>`:''}
+      ${s.stage==='show'?`<div class="ans">${esc(s.msg||'')} 答案是 <b>${esc(s.reveal)}</b></div>`:''}
+      ${!amDrawer && s.stage==='draw' && s.phase==='playing' ? (guessed?'<div class="center" style="color:#4ade80;margin-top:8px">✅ 你猜對了！</div>':`<div class="row"><input id="gIn" maxlength="20" placeholder="輸入答案"><button id="gBtn">猜</button></div>`) : ''}
+      <ul class="chat">${s.chat.slice(-30).reverse().map(m=>m.ok?`<li class="ok">✅ ${esc(nameOf(m.pid))} 猜對了！+${m.pts}</li>`:`<li><span class="muted">${esc(nameOf(m.pid))}：</span>${esc(m.text)}</li>`).join('')}</ul>`;
+    const cv=area.querySelector('canvas'), g=cv.getContext('2d'); g.lineCap='round'; g.lineJoin='round';
+    const paint=st=>{ g.strokeStyle=st.c; g.lineWidth=st.w; g.beginPath(); g.moveTo(st.p[0],st.p[1]); for(let i=2;i<st.p.length;i+=2) g.lineTo(st.p[i],st.p[i+1]); if(st.p.length===2) g.lineTo(st.p[0]+0.1,st.p[1]); g.stroke(); };
+    s.strokes.forEach(paint);
+    clearInterval(area._ti); const tm=area.querySelector('#tm'); const tick=()=>{ const left=Math.max(0,Math.ceil((s.endsAt-Date.now())/1000)); tm.textContent= s.stage==='draw' ? '⏱ '+left : ''; }; tick(); area._ti=setInterval(tick,500);
+    if(amDrawer){
+      area.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{ area._col=e.dataset.c; area.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===e)); });
+      area.querySelectorAll('[data-w]').forEach(e=>e.onclick=()=>{ area._w=+e.dataset.w; });
+      area.querySelector('#clr').onclick=()=>send({t:'clear'});
+      let cur=null, last=0; const pt=e=>{ const r=cv.getBoundingClientRect(); return [Math.round((e.clientX-r.left)/r.width*1000), Math.round((e.clientY-r.top)/r.height*1000)]; };
+      const flush=(end)=>{ if(cur && cur.p.length>=2){ send({t:'stroke', c:cur.c, w:cur.w, p:cur.p}); const lx=cur.p.slice(-2); cur= end?null:{c:cur.c,w:cur.w,p:lx}; } };
+      cv.onpointerdown=e=>{ e.preventDefault(); cv.setPointerCapture(e.pointerId); cur={c:area._col, w:area._col==='#fff'?30:area._w, p:pt(e)}; last=Date.now(); };
+      cv.onpointermove=e=>{ if(!cur) return; const [x,y]=pt(e); const n=cur.p.length; g.strokeStyle=cur.c; g.lineWidth=cur.w; g.beginPath(); g.moveTo(cur.p[n-2],cur.p[n-1]); g.lineTo(x,y); g.stroke(); cur.p.push(x,y);
+        if(Date.now()-last>350 || cur.p.length>380){ last=Date.now(); flush(false); } };
+      cv.onpointerup=cv.onpointercancel=()=>flush(true);
+    }
+    const inp=area.querySelector('#gIn');
+    if(inp){ inp.value=keep; const go=()=>{ const t=inp.value.trim(); if(t){ inp.value=''; send({t:'guess', text:t}); } };
+      area.querySelector('#gBtn').onclick=go; inp.onkeydown=e=>{ if(e.key==='Enter') go(); }; }
+    if(s.phase==='playing') return s.stage==='show' ? '下一位畫家準備中…' : amDrawer ? '🎨 換你畫！' : `${esc(nameOf(drawer))} 正在畫…`;
+  }
+});
+</script></body></html>
