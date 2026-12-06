@@ -64,7 +64,7 @@ function coopGame(C){
   addEventListener('mouseup',()=>{ if(!md) return; md=false; if(G&&G.touches.m){ const p=G.touches.m; delete G.touches.m; C.up&&C.up(G,'m',p.x,p.y); } });
   function start(){ resize(); newG(); resize(); $('over').classList.add('hidden'); C.init(G); hud(); running=true; if(!loop){ loop=true; last=performance.now(); requestAnimationFrame(frame); } }
   $('go').onclick=()=>{ $('setup').classList.add('hidden'); $('play').classList.remove('hidden'); start(); };
-  window.__coop={ get G(){ return G; } };   // 測試用
+  window.__coop={ get G(){ return G; }, step(dt){ if(running){ G.t+=dt; C.update(G,dt); } } };   // 測試用
 }
 const dist=(ax,ay,bx,by)=>Math.hypot(ax-bx,ay-by);
 const segDist=(ax,ay,bx,by,cx,cy)=>{ const dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy||1; let t=((cx-ax)*dx+(cy-ay)*dy)/l; t=Math.max(0,Math.min(1,t)); return Math.hypot(ax+t*dx-cx, ay+t*dy-cy); };
