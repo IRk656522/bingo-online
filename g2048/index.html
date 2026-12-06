@@ -3,7 +3,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
+<link rel="stylesheet" href="../common/common.css?v=23"><script src="../common/nozoom.js?v=23"></script><script src="../common/common.js?v=23"></script>
 <style>
 .g4 { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; background:#475569; padding:6px; border-radius:10px; width:min(100%,360px); margin:0 auto; touch-action:none; }
 .g4 .t { aspect-ratio:1; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:min(7vw,30px); background:#64748b; color:#fff; }
@@ -37,7 +37,7 @@ function aiMove(b, lv){ const ds=[0,1,2,3].filter(d=>slide(b,d).moved); if(!ds.l
     for(const i of sample){ for(const [v,p] of [[2,.9],[4,.1]]){ bb[i]=v; let best=-1e9; for(let d=0;d<4;d++){ const r=slide(bb,d); if(r.moved) best=Math.max(best, r.gain*0.05+exp(r.b,depth-1)); } bb[i]=0; t+=p*(best<-1e8?-50:best); } }
     return t/sample.length; };
   return ds.map(d=>{ const r=slide(b,d); return {d, v:r.gain*0.05+exp(r.b.slice(),1)}; }).sort((x,y)=>y.v-x.v)[0].d; }
-startApp({ id:'g2048', title:'2048 對戰', icon:'🧮', minPlayers:2, maxPlayers:6, maxBots:3,
+startApp({ id:'g2048', noLocal:true, title:'2048 對戰', icon:'🧮', minPlayers:2, maxPlayers:6, maxBots:3,
   rule:'每個人各玩自己的 2048：滑動（或用方向鍵）讓所有方塊往同一邊移動，兩個<b>一樣的數字碰在一起就會合併</b>成兩倍並得分。時間到時<b>分數最高的人獲勝</b>；有人先合出 2048 就直接贏！下面看得到對手的盤面。',
   settingsHtml:'<label class="muted">時間</label><select id="tSel"><option value="90">1 分半</option><option value="180" selected>3 分鐘</option><option value="300">5 分鐘</option></select>',
   readSettings:()=>({t:+document.getElementById('tSel').value}),

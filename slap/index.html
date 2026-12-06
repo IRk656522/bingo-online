@@ -3,7 +3,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
+<link rel="stylesheet" href="../common/common.css?v=23"><script src="../common/nozoom.js?v=23"></script><script src="../common/common.js?v=23"></script>
 <style>
 .pc { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:46px; height:66px; background:#fff; color:#111; border-radius:8px; font-weight:800; font-size:18px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
 .pc.red { color:#dc2626; } .pc.back { background:repeating-linear-gradient(45deg,#4338ca,#4338ca 6px,#6366f1 6px,#6366f1 12px); }
@@ -19,7 +19,7 @@
 const RN=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'], SU=['♠','♥','♦','♣'];
 const cardHtml=(c,big)=>{ const r=(c%13)+1, su=Math.floor(c/13); return `<div class="pc ${big?'big':''} ${su===1||su===2?'red':''}"><span>${RN[r]}</span><span>${SU[su]}</span></div>`; };
 const rankOf=c=>(c%13)+1;
-startApp({ id:'slap', title:'心臟病', icon:'💓', minPlayers:2, maxPlayers:6, maxBots:5, defBots:2,
+startApp({ id:'slap', noLocal:true, title:'心臟病', icon:'💓', minPlayers:2, maxPlayers:6, maxBots:5, defBots:2,
   rule:'整副牌平分給大家（蓋著）。輪流翻開最上面一張，同時依序喊「A、2、3…J、Q、K」再回到 A。<b>翻出的牌跟喊的一樣時，大家搶著按「拍！」</b>，最慢的人要收走桌上全部的牌。沒對到就亂拍的人也要收牌。<b>最先把手上的牌翻完的人獲勝！</b>',
   init(players){ const d=[...Array(52).keys()]; for(let i=51;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
     const _stack={}; players.forEach(p=>_stack[p.id]=[]); d.forEach((c,i)=>_stack[players[i%players.length].id].push(c));

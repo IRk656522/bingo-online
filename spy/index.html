@@ -3,7 +3,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
+<link rel="stylesheet" href="../common/common.css?v=23"><script src="../common/nozoom.js?v=23"></script><script src="../common/common.js?v=23"></script>
 <style>
 .word { text-align:center; background:#0f172a; border-radius:12px; padding:12px; margin-bottom:10px; }
 .word b { font-size:34px; color:#facc15; letter-spacing:4px; display:block; }
@@ -41,7 +41,7 @@ const PAIRS=[['蘋果','梨子',['水果','圓的','甜'],['紅色','一天一�
 ['薯條','洋芋片',['馬鈴薯','炸','鹹'],['速食','番茄醬','長條'],['包裝','脆','零食']],
 ['飛機','高鐵',['交通','快','票'],['機場','天上','出國'],['軌道','車站','南北']]];
 const hintsOf=w=>{ for(const P of PAIRS){ if(P[0]===w) return [...P[2],...P[3]]; if(P[1]===w) return [...P[2],...P[4]]; } return []; };
-startApp({ id:'spy', title:'誰是臥底', icon:'🕵️', minPlayers:3, maxPlayers:8, maxBots:6, defBots:3,
+startApp({ id:'spy', localTurn:s=> s.stage==='vote' ? (s.players.find(p=>!p.bot&&s.alive.includes(p.id)&&!s.voted.includes(p.id))||{}).id : s.players[s.turn].id, title:'誰是臥底', icon:'🕵️', minPlayers:3, maxPlayers:8, maxBots:6, defBots:3,
   rule:'每人拿到一個詞，大部分人的詞一樣，但<b>臥底</b>拿到的是很像但不一樣的詞（臥底自己也不知道自己是臥底）。輪流用一句話描述自己的詞（不能直接說出那個詞），每輪描述完大家投票，最高票的人出局（平手就沒人出局）。<b>臥底被投出去就是平民贏</b>；臥底撐到最後剩 3 人時還沒被抓到就是臥底贏！',
   init(players, _, s){ const P=PAIRS[Math.floor(Math.random()*PAIRS.length)], flip=Math.random()<.5, civ=flip?P[1]:P[0], spyW=flip?P[0]:P[1];
     const ids=players.map(p=>p.id).sort(()=>Math.random()-.5), nSpy=players.length>=7?2:1, spies=ids.slice(0,nSpy), _priv={};

@@ -3,7 +3,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
+<link rel="stylesheet" href="../common/common.css?v=23"><script src="../common/nozoom.js?v=23"></script><script src="../common/common.js?v=23"></script>
 <style>
 .tw { display:flex; gap:10px; justify-content:center; align-items:flex-start; }
 .tw canvas.main { width:min(58vw,250px); aspect-ratio:1/2; background:#0b1220; border:2px solid #334155; border-radius:6px; display:block; touch-action:none; }
@@ -38,7 +38,7 @@ function bestPlace(E, lv){ const out=[];
     const agg=hs.reduce((a,v)=>a+v,0), bump=hs.slice(1).reduce((a,v,i)=>a+Math.abs(v-hs[i]),0);
     out.push({r,x, v:-0.51*agg+0.76*lines*W/10*1.3-0.36*holes*3-0.18*bump + Math.random()*[6,1.5,0.05][lv]}); }
   out.sort((a,b)=>b.v-a.v); return lv===0 ? out[Math.floor(Math.random()*Math.min(4,out.length))] : out[0]; }
-startApp({ id:'tetris', title:'俄羅斯方塊對戰', icon:'🧱', minPlayers:2, maxPlayers:4, maxBots:3,
+startApp({ id:'tetris', noLocal:true, title:'俄羅斯方塊對戰', icon:'🧱', minPlayers:2, maxPlayers:4, maxBots:3,
   rule:'每個人各玩自己的俄羅斯方塊：⬅ ➡ 移動、↻ 旋轉、⬇ 加速、⤓ 直接落下（電腦用方向鍵和空白鍵）。<b>一次消 2 行以上會塞「垃圾行」給對手</b>（2 行→1、3 行→2、4 行→4）。方塊堆到頂就出局，<b>最後活下來的人獲勝！</b>',
   init(players){ const boards={}, garb={}, alive=players.map(p=>p.id), lines={}, _E={};
     players.forEach(p=>{ garb[p.id]=0; lines[p.id]=0; if(p.bot){ _E[p.id]=Eng.make(); } boards[p.id]='0'.repeat(200); });

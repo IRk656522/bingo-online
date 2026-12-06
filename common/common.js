@@ -24,6 +24,7 @@ function startApp(G){
       <button id="joinBtn" class="secondary">加入房間</button>
       <div style="height:12px"></div>
       <button id="soloBtn" class="secondary">🤖 單人遊玩（跟電腦玩）</button>
+      ${G.noLocal?'':'<button id="localBtn" class="secondary">📱 同一支手機多人玩</button>'}
       <p id="homeMsg" class="muted center"></p>
       <div class="muted rule">📖 ${G.rule}</div>
     </div>
@@ -36,9 +37,13 @@ function startApp(G){
       <button id="copyBtn" class="secondary">複製邀請連結</button>
       </div>
       <div id="soloBox" class="hidden center"><div style="font-size:22px;font-weight:800">🤖 單人遊玩</div></div>
+      <div id="localBox" class="hidden"><div class="center" style="font-size:22px;font-weight:800">📱 同一支手機多人玩</div>
+        <div class="muted center" style="margin:6px 0">輸入每位玩家的名字，輪到誰就把手機交給誰</div>
+        <div style="display:flex;gap:8px"><input id="lpName" maxlength="10" placeholder="玩家名字" style="margin:0"><button id="lpAdd" style="width:90px;margin:0">＋ 加入</button></div></div>
       <div id="hostSettings" class="hidden" style="margin-top:14px">
         <div id="diffBox" class="hidden"><label class="muted">電腦難度</label>
           <select id="diffSel"><option value="0">😊 簡單</option><option value="1" selected>😐 普通</option><option value="2">😈 困難</option></select>
+          <div id="lbotWrap" class="hidden"><label class="muted">再加幾位電腦</label><select id="lbotSel">${Array.from({length:Math.min(G.maxBots||1,G.maxPlayers-1)+1},(_,i)=>`<option value="${i}">${i?i+' 位電腦':'不要電腦'}</option>`).join('')}</select></div>
           ${(G.maxBots||1)>1||G.minBots===0?`<label class="muted">電腦人數</label><select id="botSel">${Array.from({length:(G.maxBots||1)-(G.minBots??1)+1},(_,k)=>{ const i=k+(G.minBots??1); return `<option value="${i}" ${i===(G.defBots??1)?'selected':''}>${i?i+' 位電腦':'不要電腦'}</option>`; }).join('')}</select>`:''}</div>
         ${G.settingsHtml||''}
         <button id="startBtn">開始遊戲</button>
@@ -61,7 +66,7 @@ function startApp(G){
   </div>
   <div id="fx" class="hidden"></div>`;
 
-  let solo=false, level=1, botTimer=null; const reactT={};
+  let solo=false, local=false, level=1, botTimer=null, handTo=null, lastViewer=null; const reactT={};
   let peer, isHost=false, myId, roomCode, hostConn, state=null, view=null, fxShownFor=null;
   const conns = {};
   $('nameInput').value = localStorage.getItem('bingoName') || '';
@@ -92,6 +97,15 @@ function startApp(G){
     state={ phase:'lobby', players:[{id:'me',name},...Array.from({length:Math.max(1,G.defBots??1)},(_,i)=>({id:'bot'+(i||''),name:'電腦🤖',bot:true}))], winners:[], draw:false, turn:0 };
     broadcast();
   }
+  function startLocal(){
+    const name=$('nameInput').value.trim()||'玩家1'; localStorage.setItem('bingoName',name);
+    solo=true; local=true; isHost=true; myId='h0';
+    state={ phase:'lobby', players:[{id:'h0',name},{id:'h1',name:'玩家2'}], winners:[], draw:false, turn:0 };
+    broadcast();
+  }
+  // 本機多人：輪到哪位真人，畫面就切成他的視角
+  const humans = () => state.players.filter(p=>!p.bot);
+  function viewerOf(s){ const id = G.localTurn ? G.localTurn(s) : s.players[s.turn]?.id; const p=s.players.find(x=>x.id===id); return p && !p.bot ? id : null; }
   function botMove(){
     botTimer=null;
     if(state.phase!=='playing') return;
@@ -123,8 +137,10 @@ function startApp(G){
   }
   function startGame(){
     const settings = G.readSettings ? G.readSettings() : {};
-    if(solo){ level=+$('diffSel').value; const nb=$('botSel')?+$('botSel').value:1;
-      state.players=[state.players[0], ...Array.from({length:nb},(_,i)=>({id:'bot'+(i||''), name:`電腦${nb>1?'ABCDEFG'[i]:''}🤖（${LV[level]}）`, bot:true}))]; }
+    if(solo){ level=+$('diffSel').value; const nb = local ? +$('lbotSel').value : ($('botSel')?+$('botSel').value:1);
+      const hs = local ? humans() : [state.players[0]];
+      if(hs.length+nb>G.maxPlayers){ alert(`這個遊戲最多 ${G.maxPlayers} 人`); return; }
+      state.players=[...hs, ...Array.from({length:nb},(_,i)=>({id:'bot'+(i||''), name:`電腦${nb>1?'ABCDEFG'[i]:''}🤖（${LV[level]}）`, bot:true}))]; }
     if(state.players.length < G.minPlayers){ alert(`至少要 ${G.minPlayers} 人才能開始`); return; }
     for(const k of Object.keys(state)) if(!['players'].includes(k)) delete state[k];
     Object.assign(state, { phase:'playing', winners:[], draw:false, note:'', turn:Math.floor(Math.random()*state.players.length) });
@@ -134,6 +150,7 @@ function startApp(G){
   }
   function broadcast(){
     // _priv[pid] 只送給本人（手牌、骰子、船的位置）
+    if(local && state.phase==='playing'){ const v=viewerOf(state); if(v && v!==myId){ myId=v; if(humans().length>1 && (state._priv||G.privacy)) handTo=v; } }
     const p = pub(state), priv = state._priv || {};
     for(const [pid,c] of Object.entries(conns)) if(c.open) c.send({type:'state', state:{...p, mine:priv[pid]}});
     view = {...p, mine:priv[myId]}; render();
@@ -172,27 +189,35 @@ function startApp(G){
       fxStop?.();
       if($('lobby').classList.contains('hidden')){
         show('lobby');
-        $('inviteBox').classList.toggle('hidden', solo); $('soloBox').classList.toggle('hidden', !solo); $('diffBox').classList.toggle('hidden', !solo);
+        $('inviteBox').classList.toggle('hidden', solo); $('soloBox').classList.toggle('hidden', !solo||local); $('localBox').classList.toggle('hidden', !local); $('diffBox').classList.toggle('hidden', !solo);
+        if($('botSel')) $('botSel').classList.toggle('hidden', local); $('lbotWrap').classList.toggle('hidden', !local);
         if(!solo){ $('roomCode').textContent=roomCode; const qr=qrcode(0,'M'); qr.addData(inviteUrl()); qr.make(); $('qr').innerHTML=qr.createImgTag(6,0); }
         $('hostSettings').classList.toggle('hidden', !isHost); $('waitMsg').classList.toggle('hidden', isHost);
       }
+      if(local){ $('lobbyPlayers').innerHTML = view.players.filter(p=>!p.bot).map(p=>`<li>📱 ${esc(p.name)}<button class="secondary" data-rm="${p.id}" style="width:auto;margin:0;padding:4px 10px;font-size:13px">移除</button></li>`).join('');
+        $('lobbyPlayers').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ if(humans().length<=1) return; state.players=state.players.filter(p=>p.id!==b.dataset.rm); broadcast(); }); return; }
       $('lobbyPlayers').innerHTML = view.players.map((p,i)=>`<li>${esc(p.name)}${p.id===myId?'（你）':''}<span class="badge">${p.bot?'電腦':i===0?'房主':'玩家'}</span></li>`).join('');
       return;
     }
     show('game');
-    const myTurn = view.phase==='playing' && view.players[view.turn]?.id===myId;
+    if(local && handTo && view.phase==='playing'){ const nm=nameOf(handTo);
+      $('area').innerHTML=`<div class="center" style="padding:40px 10px"><div style="font-size:60px">📱</div><div style="font-size:22px;font-weight:800;margin:10px 0">請把手機交給<br><span style="color:#facc15;font-size:30px">${esc(nm)}</span></div><div class="muted">其他人先不要看喔！</div><button id="handOk" style="margin-top:18px">我是 ${esc(nm)}，開始</button></div>`;
+      $('status').textContent='換人囉'; $('resultBox').classList.add('hidden');
+      $('handOk').onclick=()=>{ handTo=null; $('area').innerHTML=''; render(); }; return; }
+    const myTurn = view.phase==='playing' && (G.localTurn&&local ? viewerOf(state)===myId : view.players[view.turn]?.id===myId);
     const st = G.render({ state:view, mine:view.mine, myId, myTurn, send, area:$('area'), nameOf });
     $('gamePlayers').innerHTML = view.players.map((p,i)=>`<li class="${view.phase==='playing'&&i===view.turn?'turn':''}">${esc(p.name)}${p.id===myId?'（你）':''}${view.winners.includes(p.id)?' 🏆':''}<span class="badge">${G.tag?G.tag(view,p):''}</span></li>`).join('');
     if(view.phase==='playing'){
       fxShownFor=null; $('resultBox').classList.add('hidden');
-      $('status').textContent = st || (myTurn ? '👉 輪到你了！' : `等待 ${nameOf(view.players[view.turn]?.id)}…`);
+      $('status').textContent = (local&&humans().length>1 ? `📱 ${nameOf(myId)}：` : '') + (st || (myTurn ? '👉 輪到你了！' : `等待 ${nameOf(view.players[view.turn]?.id)}…`));
       return;
     }
     $('status').textContent='遊戲結束';
     $('resultBox').classList.remove('hidden'); $('againBtn').classList.toggle('hidden', !isHost);
-    const iWin = view.winners.includes(myId);
+    const iWin = local&&humans().length>1 ? view.winners.some(w=>!state.players.find(p=>p.id===w)?.bot) : view.winners.includes(myId);
     const note = (G.endNote ? G.endNote(view, nameOf) : '') + (view.note ? `<div class="muted">${esc(view.note)}</div>` : '');
     $('resultText').innerHTML = view.draw ? `🤝 平手！${note}`
+      : local&&humans().length>1 ? `<span class="${iWin?'win':'lose'}">🏆 ${esc(view.winners.map(nameOf).join('、'))} 獲勝！</span>${note}`
       : iWin ? `<span class="win">🏆 你贏了！</span>${note}`
       : `<span class="lose">😢 你輸了</span>${view.winners.length?`<div class="muted" style="font-size:16px;margin-top:6px">贏家：${esc(view.winners.map(nameOf).join('、'))}</div>`:''}${note}`;
     const key = JSON.stringify([view.winners, view.draw, view.moves]);
@@ -202,12 +227,15 @@ function startApp(G){
   addEventListener('resize', () => view && view.phase!=='lobby' && render());
   $('createBtn').onclick = createRoom;
   $('soloBtn').onclick = startSolo;
+  if($('localBtn')) $('localBtn').onclick = startLocal;
+  const addLocal=()=>{ const n=$('lpName').value.trim(); if(!n) return; if(humans().length>=G.maxPlayers) return alert(`最多 ${G.maxPlayers} 人`); state.players.push({id:'h'+Date.now().toString(36), name:n}); $('lpName').value=''; broadcast(); };
+  $('lpAdd').onclick=addLocal; $('lpName').onkeydown=e=>{ if(e.key==='Enter') addLocal(); };
   $('joinBtn').onclick = () => joinRoom($('codeInput').value);
   $('startBtn').onclick = startGame;
-  $('againBtn').onclick = () => { fxStop?.(); Object.keys(reactT).forEach(k=>{ clearTimeout(reactT[k]); reactT[k]=null; }); clearTimeout(botTimer); botTimer=null; for(const k of Object.keys(state)) if(k!=='players') delete state[k]; Object.assign(state,{phase:'lobby',winners:[],draw:false,turn:0}); broadcast(); };
+  $('againBtn').onclick = () => { fxStop?.(); Object.keys(reactT).forEach(k=>{ clearTimeout(reactT[k]); reactT[k]=null; }); clearTimeout(botTimer); botTimer=null; for(const k of Object.keys(state)) if(k!=='players') delete state[k]; if(local) state.players=humans(); handTo=null; Object.assign(state,{phase:'lobby',winners:[],draw:false,turn:0}); broadcast(); };
   $('copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(inviteUrl()); $('copyBtn').textContent='已複製！'; } catch { prompt('複製這個連結', inviteUrl()); } };
   const qRoom = new URLSearchParams(location.search).get('room');
-  if(qRoom){ $('codeInput').value=qRoom.toUpperCase(); $('createBtn').classList.add('hidden'); $('soloBtn').classList.add('hidden'); $('homeMsg').textContent='輸入暱稱後按「加入房間」'; if($('nameInput').value) joinRoom(qRoom); }
+  if(qRoom){ $('codeInput').value=qRoom.toUpperCase(); $('createBtn').classList.add('hidden'); $('soloBtn').classList.add('hidden'); $('localBtn')?.classList.add('hidden'); $('homeMsg').textContent='輸入暱稱後按「加入房間」'; if($('nameInput').value) joinRoom(qRoom); }
 }
 
 /* 在格子上畫連線直線：wrap 需 class="lineWrap"，cells 為格子元素陣列，lines 為 [起點索引, 終點索引] 陣列 */

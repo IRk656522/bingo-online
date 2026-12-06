@@ -3,7 +3,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
+<link rel="stylesheet" href="../common/common.css?v=23"><script src="../common/nozoom.js?v=23"></script><script src="../common/common.js?v=23"></script>
 <style>
 .sea { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; background:#0c4a6e; padding:5px; border-radius:10px; margin:0 auto; }
 .sea .c { aspect-ratio:1; background:#0369a1; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:clamp(12px,4vw,22px); }
@@ -26,7 +26,7 @@ const placeFleet=()=>{ for(;;){ const used=new Set(), ships=[]; let ok=true;
     if(!placed){ ok=false; break; } }
   if(ok) return ships; } };
 const oppOf=(s,pid)=>s.players.find(p=>p.id!==pid).id;
-startApp({ id:'battleship', title:'海戰棋', icon:'🚢', minPlayers:2, maxPlayers:2,
+startApp({ id:'battleship', localTurn:s=> s.stage==='setup' ? (s.players.find(p=>!p.bot&&!s.ready[p.id])||{}).id : s.players[s.turn].id, title:'海戰棋', icon:'🚢', minPlayers:2, maxPlayers:2,
   rule:'每人有 5 艘船（長度 4、3、3、2、2）藏在自己的 8×8 海域。先按「重新排列」決定船的位置，再按「準備好了」。之後輪流對敵方海域開炮：🔥 打中可以<b>再打一次</b>，• 是沒打中，💀 是整艘被擊沉。先把對方船全部擊沉的人獲勝！',
   init(players){ const _priv={}, ready={}, shots={};
     for(const p of players){ _priv[p.id]={ships:placeFleet()}; ready[p.id]=!!p.bot; shots[p.id]=[]; }

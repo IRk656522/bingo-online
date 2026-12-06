@@ -3,7 +3,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
+<link rel="stylesheet" href="../common/common.css?v=23"><script src="../common/nozoom.js?v=23"></script><script src="../common/common.js?v=23"></script>
 <style>
 .sd { display:grid; grid-template-columns:repeat(9,1fr); width:min(100%,440px); margin:0 auto; border:3px solid #e2e8f0; border-radius:6px; overflow:hidden; background:#e2e8f0; gap:1px; }
 .sd .c { aspect-ratio:1; background:#0f172a; display:flex; align-items:center; justify-content:center; font-size:min(5.5vw,24px); cursor:pointer; user-select:none; }
@@ -29,7 +29,7 @@ function generate(givens){ const a=Array(81).fill(0);
   fill(0); const sol=a.slice(), p=a.slice(), order=[...Array(81).keys()].sort(()=>Math.random()-.5); let left=81;
   for(const i of order){ if(left<=givens) break; const v=p[i]; p[i]=0; if(solveCount(p)!==1) p[i]=v; else left--; }
   return {puz:p, sol}; }
-startApp({ id:'sudoku', title:'數獨對戰', icon:'🔢', minPlayers:2, maxPlayers:6, maxBots:3,
+startApp({ id:'sudoku', noLocal:true, title:'數獨對戰', icon:'🔢', minPlayers:2, maxPlayers:6, maxBots:3,
   rule:'大家同時解<b>同一題</b>數獨：每一橫列、每一直行、每個 3×3 九宮格都要剛好有 1~9 各一個。點格子再點數字填入，<b>填錯會閃紅燈並記一次錯誤</b>（只有填對的會留下來）。下面看得到每個人的進度，<b>最先填完的人獲勝！</b>',
   settingsHtml:'<label class="muted">難度（題目）</label><select id="dSel"><option value="40">簡單（40 個提示）</option><option value="32" selected>普通（32 個提示）</option><option value="27">困難（27 個提示）</option></select>',
   readSettings:()=>({g:+document.getElementById('dSel').value}),

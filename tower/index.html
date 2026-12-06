@@ -3,7 +3,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
+<link rel="stylesheet" href="../common/common.css?v=23"><script src="../common/nozoom.js?v=23"></script><script src="../common/common.js?v=23"></script>
 <style>
 .tw { display:flex; gap:10px; justify-content:center; }
 .tw canvas { width:min(70vw,330px); aspect-ratio:300/480; border-radius:10px; display:block; touch-action:manipulation; cursor:pointer; image-rendering:pixelated; }
@@ -16,7 +16,7 @@ const ZONES=[[0,'大廳','#64748b'],[5,'便利商店','#f97316'],[12,'辦公室'
 const zoneOf=f=>{ let z=ZONES[0]; for(const x of ZONES) if(f>=x[0]) z=x; return z; };
 const RANK=f=> f<10?'🏚 平房': f<20?'🏠 公寓': f<35?'🏢 大樓': f<55?'🏙 摩天樓': f<80?'🗼 地標': '🚀 通天塔';
 const gauss=()=>{ let u=0,v=0; while(!u) u=Math.random(); v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
-startApp({ id:'tower', title:'蓋大樓', icon:'🏗️', minPlayers:1, maxPlayers:8, minBots:0, maxBots:5, defBots:1,
+startApp({ id:'tower', noLocal:true, title:'蓋大樓', icon:'🏗️', minPlayers:1, maxPlayers:8, minBots:0, maxBots:5, defBots:1,
   rule:'新的樓層會在頂端左右來回移動，看準時機<b>點畫面（或按空白鍵）讓它落下</b>。只有跟下面那層重疊的部分會留下來，<b>沒對準的部分會被切掉</b>，樓層會越來越窄；<b>完美對齊</b>寬度不變，連續 3 次完美還會變寬！完全沒對到就倒塌。大家同時開始蓋，<b>蓋最高的人獲勝</b>。越往上移動越快，會經過便利商店、辦公室、飯店…一路蓋到太空！',
   init(players){ const prog={}, _B={}; players.forEach(p=>{ prog[p.id]={f:0, alive:true}; if(p.bot) _B[p.id]={w:W0, f:0, perf:0}; }); return { prog, _B, gid:Math.random(), moves:0 }; },
   _check(s){ if(Object.values(s.prog).some(p=>p.alive)) return; const m=Math.max(...Object.values(s.prog).map(p=>p.f));

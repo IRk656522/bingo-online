@@ -3,13 +3,13 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link rel="stylesheet" href="../common/common.css?v=21"><script src="../common/nozoom.js?v=21"></script><script src="../common/common.js?v=21"></script>
+<link rel="stylesheet" href="../common/common.css?v=23"><script src="../common/nozoom.js?v=23"></script><script src="../common/common.js?v=23"></script>
 <style>
 .pad { height:min(60vh,380px); border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:min(12vw,56px); font-weight:900; user-select:none; cursor:pointer; touch-action:manipulation; transition:background .1s; }
 .pad.wait { background:#b91c1c; } .pad.go { background:#16a34a; } .pad.res { background:#334155; font-size:min(8vw,34px); text-align:center; padding:10px; }
 .pad small { font-size:16px; font-weight:400; opacity:.85; margin-top:8px; }
 </style></head><body><script>
-startApp({ id:'reflex', title:'快手反應', icon:'⚡', minPlayers:2, maxPlayers:8, maxBots:5,
+startApp({ id:'reflex', noLocal:true, title:'快手反應', icon:'⚡', minPlayers:2, maxPlayers:8, maxBots:5,
   rule:'畫面是<b>紅色</b>時不要按！等它突然變成<b>綠色</b>，要在 <b>3 秒內</b>按下去。每個人都會看到自己的<b>反應秒數</b>（各自手機計時，不受網路快慢影響），<b>秒數最短的人得 1 分</b>。紅色時偷按會被扣 1 分，而且這回合不能再按。打完所有回合，分數最高的人獲勝！',
   settingsHtml:'<label class="muted">回合數</label><select id="rSel"><option value="5" selected>5 回合</option><option value="8">8 回合</option></select>',
   readSettings:()=>({r:+document.getElementById('rSel').value}),
