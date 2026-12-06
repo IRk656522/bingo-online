@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作打地鼠</title><link rel="icon" href="../img/icons/coopwhack.webp">
+<link rel="stylesheet" href="../common/common.css?v=26"><script src="../common/nozoom.js?v=26"></script>
+<style>
+body { overscroll-behavior:none; }
+.hud { display:flex; justify-content:space-between; align-items:center; font-size:18px; font-weight:800; margin-bottom:8px; }
+.hearts { letter-spacing:2px; } .lvl { color:#facc15; }
+.field { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; background:#3f6212; padding:10px; border-radius:18px; touch-action:none; user-select:none; -webkit-user-select:none; }
+.hole { aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 50% 70%,#1c1917 55%,#57534e 56%); position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.hole .m { font-size:min(13vw,58px); animation:up .12s ease-out; pointer-events:none; } @keyframes up { from { transform:translateY(70%); } }
+.hole .bar { position:absolute; bottom:6px; left:18%; right:18%; height:6px; background:#0008; border-radius:3px; overflow:hidden; } .hole .bar i { display:block; height:100%; background:#facc15; }
+.hole .pop { position:absolute; font-size:22px; font-weight:900; color:#fde047; animation:float .6s forwards; pointer-events:none; text-shadow:0 2px 2px #000; } @keyframes float { to { transform:translateY(-40px); opacity:0; } }
+.hole.hitflash { background:radial-gradient(circle at 50% 70%,#7f1d1d 55%,#57534e 56%); }
+.over { text-align:center; padding:20px 0; } .over b { font-size:54px; color:#facc15; display:block; }
+.lv { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .lv button { margin:0; background:#334155; } .lv button.on { background:var(--accent); }
+</style></head><body><div class="wrap">
+<div class="topnav"><a href="../">← 遊戲選單</a></div>
+<h1 class="gh"><img src="../img/icons/coopwhack.webp" alt="" onerror="this.remove()"> 合作打地鼠</h1>
+<div class="card" id="setup">
+  <p class="center" style="line-height:1.7">📱 大家圍著<b>同一支手機</b>一起打！<br>🐹 打到 +1　🌟 金地鼠 +5　🐻 大熊要<b>一起連打 5 下</b> +10<br>💣 炸彈別打！地鼠<b>溜走</b>或<b>打到炸彈</b>都會扣一顆 ❤️</p>
+  <div class="lv" id="lv"><button data-l="0">😊 輕鬆</button><button data-l="1" class="on">😐 普通</button><button data-l="2">😈 瘋狂</button></div>
+  <button id="go">🔨 開始</button>
+  <div class="best center muted" id="best" style="margin-top:8px"></div>
+</div>
+<div id="play" class="hidden">
+  <div class="hud"><span class="hearts" id="hp"></span><span class="lvl" id="lvT"></span><span>⭐ <span id="sc">0</span></span></div>
+  <div class="field" id="field"></div>
+  <div class="card over hidden" id="over" style="margin-top:12px"></div>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id); let diff=1, holes=[], score=0, hp=5, lvl=1, running=false, spawnT=null, seq=0;
+$('lv').querySelectorAll('button').forEach(b=>b.onclick=()=>{ diff=+b.dataset.l; $('lv').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); });
+const bestKey=()=>'coopwhackBest'+diff; const showBest=()=>{ let b=0; try{ b=+localStorage.getItem(bestKey())||0; }catch(e){} $('best').textContent=`最高紀錄（這個難度）：${b} 分`; }; showBest();
+let ac; const snd=(f,d=.08,type='square')=>{ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(), g=ac.createGain(); o.type=type; o.frequency.value=f; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(.08,ac.currentTime); g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d); o.start(); o.stop(ac.currentTime+d); }catch(e){} };
+function hud(){ $('hp').textContent='❤️'.repeat(Math.max(0,hp))+'🖤'.repeat(Math.max(0,5-hp)); $('sc').textContent=score; $('lvT').textContent='第 '+lvl+' 關'; }
+function build(){ $('field').innerHTML=Array.from({length:16},(_,i)=>`<div class="hole" data-i="${i}"></div>`).join(''); holes=Array(16).fill(null); }
+function paint(i){ const h=holes[i], el=$('field').children[i]; el.querySelector('.m')?.remove(); el.querySelector('.bar')?.remove(); if(!h) return;
+  el.insertAdjacentHTML('beforeend', `<span class="m">${h.e}</span>${h.need>1?`<div class="bar"><i style="width:${(1-h.left/h.need)*100}%"></i></div>`:''}`); }
+function pop(i,txt){ const el=$('field').children[i]; el.insertAdjacentHTML('beforeend',`<span class="pop">${txt}</span>`); setTimeout(()=>el.querySelector('.pop')?.remove(),600); }
+function spawn(){ if(!running) return; const free=holes.map((h,i)=>h?-1:i).filter(i=>i>=0); const sp=[1,1.35,1.75][diff]*(1+(lvl-1)*0.12);
+  const n = Math.random()<Math.min(0.5,0.1+lvl*0.04) ? 2 : 1;
+  for(let k=0;k<n && free.length;k++){ const i=free.splice(Math.floor(Math.random()*free.length),1)[0], r=Math.random();
+    const t = r<0.08 ? {e:'🌟',pts:5,need:1,life:900} : r<0.2+lvl*0.01 ? {e:'💣',pts:0,need:1,life:1700,bomb:true} : r<0.28 && lvl>=2 ? {e:'🐻',pts:10,need:5,life:2600} : {e:'🐹',pts:1,need:1,life:1300};
+    const id=++seq; holes[i]={...t, left:t.need, id}; paint(i);
+    setTimeout(()=>{ if(holes[i]?.id===id){ const h=holes[i]; holes[i]=null; paint(i); if(!h.bomb && running){ hp--; snd(140,.25,'sawtooth'); pop(i,'溜走了'); hud(); check(); } } }, t.life/sp); }
+  spawnT=setTimeout(spawn, Math.max(260, (900-lvl*40)/sp)*(0.7+Math.random()*0.6)); }
+function hit(i){ const h=holes[i]; if(!running) return; const el=$('field').children[i];
+  if(!h){ return; }
+  if(h.bomb){ holes[i]=null; paint(i); hp--; el.classList.add('hitflash'); setTimeout(()=>el.classList.remove('hitflash'),300); pop(i,'💥 -❤️'); snd(90,.35,'sawtooth'); if(navigator.vibrate) navigator.vibrate(120); hud(); check(); return; }
+  h.left--; if(h.left>0){ paint(i); snd(500+h.left*60,.05); return; }
+  holes[i]=null; paint(i); score+=h.pts; pop(i,'+'+h.pts); snd(h.pts>=5?1100:760,.08);
+  const nl=1+Math.floor(score/25); if(nl>lvl){ lvl=nl; snd(1300,.2,'triangle'); }
+  hud(); }
+function check(){ if(hp>0) return; running=false; clearTimeout(spawnT); let b=0; try{ b=+localStorage.getItem(bestKey())||0; if(score>b) localStorage.setItem(bestKey(),score); }catch(e){}
+  $('over').classList.remove('hidden'); $('over').innerHTML=`<div>團隊得分</div><b>${score}</b><div>${score>b?'🎉 新紀錄！':'最高紀錄 '+b+' 分'}・打到第 ${lvl} 關</div><button id="again">🔨 再一場</button><button class="secondary" id="home">⚙ 換難度</button>`;
+  $('again').onclick=start; $('home').onclick=()=>{ $('play').classList.add('hidden'); $('setup').classList.remove('hidden'); showBest(); }; }
+function start(){ score=0; hp=5; lvl=1; seq++; $('over').classList.add('hidden'); build(); hud(); running=true; clearTimeout(spawnT); setTimeout(spawn,700); }
+// 多指同時點：用 touchstart 的每一根手指判斷點到哪個洞
+const field=$('field');
+field.addEventListener('touchstart',e=>{ e.preventDefault(); for(const t of e.changedTouches){ const el=document.elementFromPoint(t.clientX,t.clientY)?.closest('.hole'); if(el) hit(+el.dataset.i); } },{passive:false});
+field.addEventListener('mousedown',e=>{ const el=e.target.closest('.hole'); if(el) hit(+el.dataset.i); });
+$('go').onclick=()=>{ $('setup').classList.add('hidden'); $('play').classList.remove('hidden'); start(); };
+</script></body></html>

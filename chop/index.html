@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>一起切菜</title><link rel="icon" href="../img/icons/chop.webp">
+<link rel="stylesheet" href="../common/common.css?v=26"><script src="../common/nozoom.js?v=26"></script>
+<style>
+body { overscroll-behavior:none; }
+.stage { position:relative; } canvas.cv { width:100%; height:min(68vh,620px); display:block; border-radius:16px; background:linear-gradient(#78350f,#451a03); touch-action:none; user-select:none; -webkit-user-select:none; }
+.hud { position:absolute; left:10px; right:10px; top:8px; display:flex; justify-content:space-between; font-size:20px; font-weight:900; pointer-events:none; text-shadow:0 2px 3px #000; }
+.over { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(0,0,0,.6); border-radius:16px; text-align:center; padding:20px; }
+.over b { font-size:60px; color:#facc15; } .over button { width:auto; padding:12px 26px; }
+.lv { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .lv button { margin:0; background:#334155; } .lv button.on { background:var(--accent); }
+</style></head><body><div class="wrap">
+<div class="topnav"><a href="../">← 遊戲選單</a></div>
+<h1 class="gh"><img src="../img/icons/chop.webp" alt="" onerror="this.remove()"> 一起切菜</h1>
+<div class="card" id="setup">
+  <p class="center" style="line-height:1.7">📱 大家圍著<b>同一支手機</b>，用手指<b>劃過</b>飛上來的蔬菜把它切開！<br>好幾個人可以同時切・一刀切到 3 個以上有<b>連擊加分</b><br>🥕 <b>漏掉</b>掉下去或 💣 <b>切到炸彈</b>都會扣一顆 ❤️</p>
+  <div class="lv" id="lv"><button data-l="0">😊 輕鬆</button><button data-l="1" class="on">😐 普通</button><button data-l="2">😈 瘋狂</button></div>
+  <button id="go">🔪 開始切</button>
+  <div class="center muted" id="best" style="margin-top:8px"></div>
+</div>
+<div id="play" class="hidden"><div class="stage"><canvas class="cv"></canvas><div class="hud"><span id="hp"></span><span>⭐ <span id="sc">0</span></span></div><div class="over hidden" id="over"></div></div></div>
+</div>
+<script>
+const VEG=['🥕','🥦','🍅','🧅','🥬','🌽','🍆','🥒','🫑','🥔','🍉','🍍'];
+const $=id=>document.getElementById(id), cv=document.querySelector('canvas.cv'), g=cv.getContext('2d');
+let diff=1, W=0, H=0, DPR=1, items=[], halves=[], parts=[], trails={}, score=0, hp=5, running=false, last=0, nextSpawn=0, t0=0, combo={}, floats=[];
+$('lv').querySelectorAll('button').forEach(b=>b.onclick=()=>{ diff=+b.dataset.l; $('lv').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); showBest(); });
+const bestKey=()=>'chopBest'+diff, showBest=()=>{ let b=0; try{ b=+localStorage.getItem(bestKey())||0; }catch(e){} $('best').textContent=`最高紀錄（這個難度）：${b} 分`; }; showBest();
+let ac; const snd=(f,d=.07,type='triangle')=>{ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(), v=ac.createGain(); o.type=type; o.frequency.value=f; o.connect(v); v.connect(ac.destination); v.gain.setValueAtTime(.09,ac.currentTime); v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d); o.start(); o.stop(ac.currentTime+d); }catch(e){} };
+function resize(){ DPR=window.devicePixelRatio||1; const r=cv.getBoundingClientRect(); W=r.width; H=r.height; cv.width=W*DPR; cv.height=H*DPR; g.setTransform(DPR,0,0,DPR,0,0); }
+addEventListener('resize',()=>{ if(!$('play').classList.contains('hidden')) resize(); });
+function hud(){ $('hp').textContent='❤️'.repeat(Math.max(0,hp))+'🖤'.repeat(Math.max(0,5-hp)); $('sc').textContent=score; }
+function launch(){ const el=(performance.now()-t0)/1000, sp=[0.85,1,1.2][diff], bombP=Math.min(0.28,0.08+el*0.002)*(diff===0?0.6:1);
+  const n = 1+Math.floor(Math.random()*Math.min(5, 1+el/12+diff));
+  for(let k=0;k<n;k++){ const x=W*(0.15+Math.random()*0.7), bomb=Math.random()<bombP;
+    items.push({x, y:H+40, vx:(W/2-x)*(0.25+Math.random()*0.4)/1.6, vy:-(H*(0.95+Math.random()*0.35))*sp, e: bomb?'💣':VEG[Math.floor(Math.random()*VEG.length)], bomb, r:Math.max(26,W*0.065), rot:0, vr:(Math.random()-.5)*6, id:Math.random()}); }
+  nextSpawn = performance.now() + Math.max(450, (1700 - el*14)/[0.8,1,1.3][diff]) * (0.7+Math.random()*0.6); }
+function segHit(ax,ay,bx,by,cx,cy,r){ const dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy||1; let t=((cx-ax)*dx+(cy-ay)*dy)/l2; t=Math.max(0,Math.min(1,t)); const px=ax+t*dx-cx, py=ay+t*dy-cy; return px*px+py*py<=r*r; }
+function slice(key, ax,ay,bx,by){ for(const it of items){ if(it.dead || !segHit(ax,ay,bx,by,it.x,it.y,it.r)) continue; it.dead=true;
+    if(it.bomb){ hp--; snd(80,.4,'sawtooth'); if(navigator.vibrate) navigator.vibrate(150); for(let k=0;k<30;k++) parts.push({x:it.x,y:it.y,vx:(Math.random()-.5)*600,vy:(Math.random()-.5)*600,life:.6,c:k%2?'#f97316':'#facc15'}); floats.push({x:it.x,y:it.y,t:'💥 -❤️',life:.9}); hud(); if(hp<=0) end(); continue; }
+    score++; const c=(combo[key]=(combo[key]||0)+1); if(c>=3){ score+=c-2; floats.push({x:it.x,y:it.y-30,t:`${c} 連切！+${c-2}`,life:.9}); }
+    snd(600+Math.random()*300); const ang=Math.atan2(by-ay,bx-ax)+Math.PI/2;
+    for(const s of [-1,1]) halves.push({x:it.x,y:it.y,vx:it.vx+Math.cos(ang)*s*120,vy:it.vy*0.3+Math.sin(ang)*s*120-80,e:it.e,r:it.r,rot:it.rot,vr:s*5,side:s,ang});
+    for(let k=0;k<12;k++) parts.push({x:it.x,y:it.y,vx:(Math.random()-.5)*380,vy:(Math.random()-.5)*380,life:.45,c:['#22c55e','#ef4444','#f97316','#fde047'][k%4]});
+    hud(); } }
+function frame(t){ const dt=Math.min(0.05,(t-last)/1000); last=t; g.clearRect(0,0,W,H);
+  g.globalAlpha=.08; g.fillStyle='#fff'; for(let y=0;y<H;y+=46) g.fillRect(0,y,W,2); g.globalAlpha=1;
+  if(running && t>=nextSpawn) launch();
+  const grav=H*1.25;
+  for(const it of items){ it.vy+=grav*dt; it.x+=it.vx*dt; it.y+=it.vy*dt; it.rot+=it.vr*dt;
+    if(!it.dead && it.vy>0 && it.y>H+it.r+10){ it.dead=true; if(!it.bomb && running){ hp--; snd(160,.25,'sawtooth'); floats.push({x:it.x,y:H-30,t:'漏掉了！',life:.9}); hud(); if(hp<=0) end(); } } }
+  items=items.filter(it=>!it.dead);
+  g.textAlign='center'; g.textBaseline='middle';
+  for(const it of items){ g.save(); g.translate(it.x,it.y); g.rotate(it.rot); g.font=`${it.r*1.9}px serif`; g.fillText(it.e,0,0); g.restore(); }
+  for(const h of halves){ h.vy+=grav*dt; h.x+=h.vx*dt; h.y+=h.vy*dt; h.rot+=h.vr*dt; g.save(); g.translate(h.x,h.y); g.rotate(h.ang); g.beginPath(); g.rect(h.side<0?-h.r*1.2:0,-h.r*1.2,h.r*1.2,h.r*2.4); g.clip(); g.rotate(-h.ang+h.rot); g.font=`${h.r*1.9}px serif`; g.fillText(h.e,0,0); g.restore(); }
+  halves=halves.filter(h=>h.y<H+100);
+  for(const p of parts){ p.life-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=600*dt; g.globalAlpha=Math.max(0,p.life*2); g.fillStyle=p.c; g.fillRect(p.x,p.y,4,4); } g.globalAlpha=1; parts=parts.filter(p=>p.life>0);
+  for(const k of Object.keys(trails)){ const tr=trails[k]; tr.pts=tr.pts.filter(p=>t-p.t<160); if(tr.pts.length>1){ g.strokeStyle='rgba(255,255,255,.9)'; g.lineCap='round'; for(let i=1;i<tr.pts.length;i++){ g.lineWidth=2+i*1.2; g.beginPath(); g.moveTo(tr.pts[i-1].x,tr.pts[i-1].y); g.lineTo(tr.pts[i].x,tr.pts[i].y); g.stroke(); } } if(!tr.pts.length && tr.up) delete trails[k]; }
+  for(const f of floats){ f.life-=dt; f.y-=40*dt; g.globalAlpha=Math.max(0,f.life); g.font='bold 22px sans-serif'; g.fillStyle='#fde047'; g.fillText(f.t,f.x,f.y); } g.globalAlpha=1; floats=floats.filter(f=>f.life>0);
+  requestAnimationFrame(frame); }
+const pos=t=>{ const r=cv.getBoundingClientRect(); return [t.clientX-r.left, t.clientY-r.top]; };
+function move(key,x,y){ const tr=trails[key]; if(!tr) return; const p=tr.pts[tr.pts.length-1]; if(running && p) slice(key,p.x,p.y,x,y); tr.pts.push({x,y,t:performance.now()}); }
+cv.addEventListener('touchstart',e=>{ e.preventDefault(); for(const t of e.changedTouches){ const [x,y]=pos(t); trails['t'+t.identifier]={pts:[{x,y,t:performance.now()}]}; combo['t'+t.identifier]=0; } },{passive:false});
+cv.addEventListener('touchmove',e=>{ e.preventDefault(); for(const t of e.changedTouches){ const [x,y]=pos(t); move('t'+t.identifier,x,y); } },{passive:false});
+const tend=e=>{ e.preventDefault(); for(const t of e.changedTouches){ const k='t'+t.identifier; if(trails[k]) trails[k].up=true; combo[k]=0; } };
+cv.addEventListener('touchend',tend,{passive:false}); cv.addEventListener('touchcancel',tend,{passive:false});
+let mouseDown=false; cv.addEventListener('mousedown',e=>{ mouseDown=true; const [x,y]=pos(e); trails.m={pts:[{x,y,t:performance.now()}]}; combo.m=0; });
+addEventListener('mousemove',e=>{ if(mouseDown){ const [x,y]=pos(e); move('m',x,y); } }); addEventListener('mouseup',()=>{ mouseDown=false; if(trails.m) trails.m.up=true; });
+function end(){ if(!running) return; running=false; let b=0; try{ b=+localStorage.getItem(bestKey())||0; if(score>b) localStorage.setItem(bestKey(),score); }catch(e){}
+  $('over').classList.remove('hidden'); $('over').innerHTML=`<div style="font-size:20px">團隊一共切了</div><b>${score}</b><div>${score>b?'🎉 新紀錄！':'最高紀錄 '+b+' 分'}</div><div style="display:flex;gap:10px"><button id="again">🔪 再一場</button><button class="secondary" id="home">⚙ 換難度</button></div>`;
+  $('again').onclick=start; $('home').onclick=()=>{ $('play').classList.add('hidden'); $('setup').classList.remove('hidden'); showBest(); }; }
+function start(){ items=[]; halves=[]; parts=[]; floats=[]; score=0; hp=5; hud(); $('over').classList.add('hidden'); running=true; t0=performance.now(); nextSpawn=t0+600; }
+let loop=false; $('go').onclick=()=>{ $('setup').classList.add('hidden'); $('play').classList.remove('hidden'); resize(); start(); if(!loop){ loop=true; last=performance.now(); requestAnimationFrame(frame); } };
+</script></body></html>
