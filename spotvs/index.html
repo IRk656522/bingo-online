@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/common.js?v=30"></script><script src="../common/spot.js?v=30"></script>
+<style>.lg{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:14px;margin-bottom:6px} .lg i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.lockMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;background:rgba(0,0,0,.35);pointer-events:none;border-radius:14px}</style>
+</head><body><script>
+const PCOL=['#22c55e','#3b82f6','#f97316','#a855f7','#ec4899','#eab308','#06b6d4','#ef4444'];
+startApp({ id:'spotvs', noLocal:true, title:'找碴對戰', icon:'🔍', minPlayers:2, maxPlayers:8, maxBots:5,
+  rule:'每回合大家的手機上會出現<b>同一組</b>上下兩張圖，有 <b>5 個地方不一樣</b>。<b>誰先點到</b>那個地方誰得 1 分（點任一張圖都可以）。<br>點錯會被<b>定住 1.5 秒</b>不能點。打完所有回合，找到最多的人獲勝！',
+  settingsHtml:'<label class="muted">回合數</label><select id="rSel"><option value="3">3 回合</option><option value="5" selected>5 回合</option><option value="8">8 回合</option></select>',
+  readSettings:()=>({r:+document.getElementById('rSel').value}),
+  init(players, set){ return { round:0, rounds:set.r, stage:'pre', score:Object.fromEntries(players.map(p=>[p.id,0])), found:{}, sc:null, _lock:{}, moves:0 }; },
+  start(s, ctx){ ctx.later(1200, st=>this._next(st, ctx)); },
+  _next(s, ctx){ s.round++; s.stage='play'; s.found={}; s._lock={}; s.sc=spotScene(Math.floor(Math.random()*1e9), s.round+1); const r=s.round;
+    ctx.later(90000, st=>{ if(st.round===r && st.stage==='play') this._done(st, ctx); }); },
+  _done(s, ctx){ s.stage='res'; const r=s.round;
+    ctx.later(3200, st=>{ if(st.round!==r) return;
+      if(st.round>=st.rounds){ const m=Math.max(...Object.values(st.score)); st.phase='ended'; st.winners=Object.keys(st.score).filter(k=>st.score[k]===m); if(st.winners.length===st.players.length) st.draw=true; return; }
+      this._next(st, ctx); }); },
+  action(s, pid, a, ctx){
+    if(a.t!=='tap' || s.stage!=='play' || a.r!==s.round) return;
+    const now=Date.now(); if((s._lock[pid]||0)>now) return;
+    const x=+a.x, y=+a.y; if(!isFinite(x)||!isFinite(y)) return;
+    if(s.sc.diffs.some((d,i)=>s.found[i]!=null && Math.hypot(d.x-x,d.y-y)<d.r+0.02)) return;   // 點到別人已找到的，不罰
+    const i=spotHit(s.sc, x, y, new Set(Object.keys(s.found).map(Number)));
+    if(i<0){ s._lock[pid]=now+1500; return; }
+    s.found[i]=pid; s.score[pid]++; s.moves++;
+    if(Object.keys(s.found).length===s.sc.diffs.length) this._done(s, ctx);
+  },
+  react(s, me, lv){ if(s.stage!=='play') return null; const left=s.sc.diffs.map((d,i)=>i).filter(i=>s.found[i]==null); if(!left.length) return null;
+    const d=s.sc.diffs[left[Math.floor(Math.random()*left.length)]], n=s.players.filter(p=>p.bot).length;
+    return { delay:[9000,5500,3400][lv]*(0.6+Math.random()*0.8)*Math.max(1,n*0.6), a:{t:'tap', r:s.round, x:d.x, y:d.y} }; },
+  tag:(s,p)=> s.score ? s.score[p.id]+' 個' : '',
+  render({state:s, myId, send, area, nameOf}){
+    if(s.phase!=='playing' && s.phase!=='ended'){ area.innerHTML=''; return; }
+    if(!s.sc){ area.innerHTML='<div class="center" style="padding:40px;font-size:20px">🔍 準備第一張圖…</div>'; return '準備開始…'; }
+    const col=pid=>PCOL[Math.max(0,s.players.findIndex(p=>p.id===pid))%PCOL.length];
+    if(area._r!==s.round){ area._r=s.round; area._lockUntil=0;
+      area.innerHTML=`<div class="center muted" id="rd"></div><div class="lg" id="lg"></div><div class="spotDots" id="dots"></div><div class="spotWrap"><div style="position:relative"><div id="vA"></div></div><div style="position:relative"><div id="vB"></div></div></div>`;
+      const pa=spotPanel(area.querySelector('#vA'), s.sc, 'A'), pb=spotPanel(area.querySelector('#vB'), s.sc, 'B'); area._p=[pa,pb];
+      for(const p of [pa,pb]){ const h=e=>{ e.preventDefault(); const st=area._s; if(st.stage!=='play' || performance.now()<area._lockUntil) return; const [x,y]=p.xy(e);
+          const fs=new Set(Object.keys(st.found).map(Number)); if(st.sc.diffs.some((d,i)=>fs.has(i)&&Math.hypot(d.x-x,d.y-y)<d.r+0.02)) return;
+          if(spotHit(st.sc,x,y,fs)<0){ p.miss(x,y); area._lockUntil=performance.now()+1500; if(navigator.vibrate) navigator.vibrate(80);
+            for(const q of area._p){ const m=document.createElement('div'); m.className='lockMsg'; m.textContent='😵 定住 1.5 秒'; q.el.parentNode.appendChild(m); setTimeout(()=>m.remove(),1500); } }
+          send({t:'tap', r:st.round, x, y}); };
+        p.el.addEventListener('touchstart',h,{passive:false}); p.el.addEventListener('mousedown',h); } }
+    area._s=s;
+    for(const [i,pid] of Object.entries(s.found)) for(const p of area._p) p.mark(+i, col(pid));
+    if(s.stage==='res' || s.phase==='ended') s.sc.diffs.forEach((d,i)=>{ if(s.found[i]==null) for(const p of area._p) p.mark(i,'#ef4444'); });
+    area.querySelector('#rd').textContent=`第 ${s.round} / ${s.rounds} 回合・${s.sc.theme}`;
+    area.querySelector('#lg').innerHTML=s.players.map(p=>`<span><i style="background:${col(p.id)}"></i>${esc(nameOf(p.id))} ${s.score[p.id]}</span>`).join('');
+    area.querySelector('#dots').innerHTML=s.sc.diffs.map((d,i)=>s.found[i]!=null?`<span style="color:${col(s.found[i])}">●</span>`:'<span style="opacity:.4">○</span>').join('');
+    const n=Object.keys(s.found).length, mine=Object.values(s.found).filter(v=>v===myId).length;
+    return s.stage==='res' ? (n<5?'⏰ 時間到！紅圈是沒人找到的':'這張找完了！')+'下一張準備中…' : `🔍 快找！還剩 ${5-n} 個（你這張找到 ${mine} 個）`;
+  }
+});
+</script></body></html>

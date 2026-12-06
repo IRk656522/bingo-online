@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>大家來找碴（合作）</title><link rel="icon" href="../img/icons/spot.webp">
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/spot.js?v=30"></script>
+<style>
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .lv button{margin:0;background:#334155} .lv button.on{background:var(--accent)}
+.bar{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:18px;margin:4px 2px 8px}
+.time{height:8px;border-radius:4px;background:#334155;overflow:hidden;margin-bottom:8px} .time i{display:block;height:100%;background:#22c55e;transition:width .25s linear}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:50}
+.ov .card{text-align:center;max-width:340px} .ov b.big{font-size:56px;color:#facc15;display:block}
+#hintB{width:auto;padding:6px 14px;margin:0;font-size:15px}
+</style></head><body>
+<div class="wrap">
+  <div class="topnav"><a href="../">← 遊戲選單</a></div>
+  <h1 class="gh"><img src="../img/icons/spot.webp" alt="" onerror="this.replaceWith('🔍')"> 大家來找碴</h1>
+  <div class="card" id="setup">
+    <p class="center" style="line-height:1.75">📱 大家圍著<b>同一支手機</b>一起找！<br>上下兩張圖有 <b>5 個地方不一樣</b>（少了東西、多了東西、換了東西、顏色或大小變了），點<b>任一張圖</b>的那個位置就算找到。<br>點錯扣 5 秒，時間用完就結束，看你們能連過幾關！</p>
+    <div class="lv" id="lv"><button data-l="0">😊 輕鬆</button><button data-l="1" class="on">😐 普通</button><button data-l="2">😈 瘋狂</button></div>
+    <button id="go">▶ 開始</button>
+    <div class="center muted" id="best" style="margin-top:8px"></div>
+    <p class="center muted" style="margin-top:10px">想跟朋友比誰先找到？→ <a href="../spotvs/">找碴對戰</a></p>
+  </div>
+  <div id="play" class="hidden">
+    <div class="bar"><span id="lvl">第 1 關</span><span id="dots" class="spotDots" style="margin:0"></span><button id="hintB" class="secondary">💡 提示 ×3</button></div>
+    <div class="time"><i id="tbar"></i></div>
+    <div class="spotWrap"><div id="pA"></div><div id="pB"></div></div>
+    <div class="center muted" style="margin-top:6px">⭐ <span id="sc">0</span> 分・⏱ <span id="tl"></span> 秒</div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id); let diff=1;
+const T0=[100,75,55], PEN=5, bestKey=()=>'spotBest'+diff, best=()=>{ try{ return +localStorage.getItem(bestKey())||0; }catch(e){ return 0; } };
+const showBest=()=>$('best').textContent=`最高紀錄（這個難度）：${best()} 分`; showBest();
+$('lv').querySelectorAll('button').forEach(b=>b.onclick=()=>{ diff=+b.dataset.l; $('lv').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); showBest(); });
+let ac; const snd=(f,d=.08,type='sine')=>{ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(), v=ac.createGain(); o.type=type; o.frequency.value=f; o.connect(v); v.connect(ac.destination); v.gain.setValueAtTime(.1,ac.currentTime); v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d); o.start(); o.stop(ac.currentTime+d); }catch(e){} };
+let G=null, timer=null;
+function start(){ G={level:0, score:0, hints:3}; $('setup').classList.add('hidden'); $('play').classList.remove('hidden'); next(); }
+function next(){ G.level++; G.sc=spotScene(Math.floor(Math.random()*1e9), G.level+diff); G.found=new Set(); G.total=T0[diff]-Math.min(20,(G.level-1)*3); G.left=G.total; G.busy=false;
+  G.a=spotPanel($('pA'),G.sc,'A'); G.b=spotPanel($('pB'),G.sc,'B'); $('lvl').textContent=`第 ${G.level} 關・${G.sc.theme}`; draw();
+  clearInterval(timer); timer=setInterval(()=>{ if(G.busy) return; G.left-=0.25; if(G.left<=0){ G.left=0; over(); } draw(); },250); }
+function draw(){ $('dots').innerHTML=G.sc.diffs.map((d,i)=>G.found.has(i)?'✅':'⬜').join(''); $('tbar').style.width=Math.max(0,G.left/G.total*100)+'%'; $('tbar').style.background=G.left<10?'#ef4444':G.left<25?'#eab308':'#22c55e';
+  $('tl').textContent=Math.ceil(G.left); $('sc').textContent=G.score; $('hintB').textContent='💡 提示 ×'+G.hints; $('hintB').disabled=!G.hints; }
+function tap(e, p){ e.preventDefault(); if(!G||G.busy||G.left<=0) return; const [x,y]=p.xy(e), i=spotHit(G.sc,x,y,G.found);
+  if(i<0){ G.left=Math.max(0,G.left-PEN); p.miss(x,y); snd(140,.25,'sawtooth'); if(navigator.vibrate) navigator.vibrate(80); draw(); return; }
+  G.found.add(i); G.a.mark(i); G.b.mark(i); G.score+=10; snd(700+G.found.size*120,.12); draw();
+  if(G.found.size===G.sc.diffs.length){ G.busy=true; const bonus=Math.ceil(G.left); G.score+=bonus; snd(1200,.3); draw();
+    pop(`<div style="font-size:40px">🎉</div><h2>第 ${G.level} 關過關！</h2><div>剩餘時間加分 +${bonus}</div><button id="nx" style="margin-top:12px">下一關 ▶</button>`, ()=>{ $('nx').onclick=()=>{ closePop(); next(); }; }); } }
+for(const id of ['pA','pB']){ const el=$(id); const h=e=>tap(e, id==='pA'?G.a:G.b); el.addEventListener('touchstart',h,{passive:false}); el.addEventListener('mousedown',h); }
+$('hintB').onclick=()=>{ if(!G.hints||G.busy) return; const left=G.sc.diffs.map((d,i)=>i).filter(i=>!G.found.has(i)); if(!left.length) return; G.hints--; const i=left[Math.floor(Math.random()*left.length)]; G.a.hint(i); G.b.hint(i); draw(); };
+function over(){ clearInterval(timer); G.busy=true; G.sc.diffs.forEach((d,i)=>{ if(!G.found.has(i)){ G.a.mark(i,'#ef4444'); G.b.mark(i,'#ef4444'); } });
+  const b=best(); try{ if(G.score>b) localStorage.setItem(bestKey(),G.score); }catch(e){}
+  setTimeout(()=>pop(`<div>⏰ 時間到！紅圈是沒找到的</div><div style="margin-top:6px">闖到第 ${G.level} 關・團隊得分</div><b class="big">${G.score}</b><div>${G.score>b?'🎉 新紀錄！':'最高紀錄 '+b+' 分'}</div><div style="display:flex;gap:10px;margin-top:12px"><button id="again">▶ 再一場</button><button class="secondary" id="home">⚙ 換難度</button></div>`, ()=>{
+    $('again').onclick=()=>{ closePop(); start(); }; $('home').onclick=()=>{ closePop(); $('play').classList.add('hidden'); $('setup').classList.remove('hidden'); showBest(); }; }), 1600); }
+function pop(html, bind){ const o=document.createElement('div'); o.className='ov'; o.id='ov'; o.innerHTML=`<div class="card">${html}</div>`; document.body.appendChild(o); bind(); }
+function closePop(){ $('ov')?.remove(); }
+$('go').onclick=start;
+window.__spot={ get G(){ return G; } };
+</script></body></html>
