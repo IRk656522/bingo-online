@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作遊戲</title><link rel="icon" href="../img/icons/mosquito.webp">
+<link rel="stylesheet" href="../common/common.css?v=27"><script src="../common/nozoom.js?v=27"></script><script src="../common/coop.js?v=27"></script>
+</head><body><script>
+coopGame({ id:'mosquito', title:'一起抓蚊子', icon:'🦟',
+  rule:'房間裡蚊子亂飛！大家一起<b>拍死</b>牠們（點一下）。🦟 +1、大蚊子要拍 2 下 +3。<br>蚊子停太久會<b>叮人</b>扣一顆 ❤️（變紅就快叮了），🦋 蝴蝶是好朋友<b>不要拍</b>！',
+  init(G){ G.ms=[]; G.next=0.4; G.slaps=[]; },
+  update(G,dt){ G.next-=dt; if(G.next<=0){ const bf=Math.random()<0.13, big=!bf&&Math.random()<0.15;
+      G.ms.push({x:rand(30,G.W-30),y:rand(60,G.H-30),vx:0,vy:0,t:0,bite:rand(4.5,6.5)/G.lv,bf,big,hp:big?2:1,turn:0}); G.next=Math.max(0.35,1.2-G.t*0.012)/G.lv*rand(0.6,1.3); }
+    for(const m of G.ms){ m.t+=dt; m.turn-=dt; if(m.turn<=0){ const a=rand(0,6.28), sp=(m.bf?70:rand(90,190))*G.lv; m.vx=Math.cos(a)*sp; m.vy=Math.sin(a)*sp; m.turn=rand(0.2,0.7); }
+      m.x+=m.vx*dt; m.y+=m.vy*dt; if(m.x<20||m.x>G.W-20) m.vx*=-1; if(m.y<50||m.y>G.H-20) m.vy*=-1; m.x=Math.max(20,Math.min(G.W-20,m.x)); m.y=Math.max(50,Math.min(G.H-20,m.y));
+      if(!m.bf && m.t>m.bite && !m.done){ m.done=true; G.hurt(m.x,m.y,'被叮了！'); }
+      if(m.bf && m.t>7) m.done=true; }
+    G.ms=G.ms.filter(m=>!m.done); G.slaps=G.slaps.filter(s=>(s.t-=dt)>0); },
+  draw(g,G){ g.fillStyle='#e7e5e4'; g.fillRect(0,0,G.W,G.H); g.fillStyle='#d6d3d1'; for(let x=0;x<G.W;x+=60) g.fillRect(x,0,2,G.H);
+    for(const s of G.slaps){ g.globalAlpha=s.t*2; g.font='48px serif'; g.fillText('🖐️',s.x,s.y); } g.globalAlpha=1;
+    for(const m of G.ms){ const k=m.t/m.bite; g.font=(m.big?50:34)+'px serif'; if(!m.bf && k>0.7){ g.beginPath(); g.arc(m.x,m.y,26,0,7); g.fillStyle=`rgba(239,68,68,${(k-0.7)*2})`; g.fill(); } g.fillText(m.bf?'🦋':'🦟',m.x,m.y); } },
+  down(G,id,x,y){ G.slaps.push({x,y,t:0.35}); G.snd(180,.06,'square'); let hit=null, bd=44; for(const m of G.ms){ const d=dist(x,y,m.x,m.y); if(d<bd+(m.big?8:0)){ bd=d; hit=m; } } if(!hit) return;
+    if(hit.bf){ hit.done=true; G.hurt(hit.x,hit.y,'不要拍蝴蝶！'); return; } hit.hp--; if(hit.hp>0){ G.float(hit.x,hit.y-20,'再一下！'); return; }
+    hit.done=true; G.burst(hit.x,hit.y,['#7f1d1d','#000']); G.add(hit.big?3:1,hit.x,hit.y); }
+});
+</script></body></html>

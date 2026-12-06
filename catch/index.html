@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作遊戲</title><link rel="icon" href="../img/icons/catch.webp">
+<link rel="stylesheet" href="../common/common.css?v=27"><script src="../common/nozoom.js?v=27"></script><script src="../common/coop.js?v=27"></script>
+</head><body><script>
+coopGame({ id:'catch', title:'接住掉落物', icon:'🎁',
+  rule:'水果和禮物會從天上掉下來，<b>大家一起點</b>把它們接住！🍎🎁 +1、🌟 +3。<br>東西<b>掉到地上</b>扣一顆 ❤️，點到 🪨 石頭或 💣 也會扣血！',
+  init(G){ G.items=[]; G.next=0.5; },
+  update(G,dt){ G.next-=dt; if(G.next<=0){ const r=Math.random(), bad=r<0.18+Math.min(0.12,G.t*0.002), gold=!bad&&r>0.92;
+      G.items.push({x:rand(30,G.W-30), y:-30, vy:rand(90,150)*G.lv*(1+G.t/90), e: bad?pick(['🪨','💣']): gold?'🌟': pick(['🍎','🍊','🍇','🎁','🍓','🍰','🧁','🍩']), bad, gold, r:30, wob:rand(0,6)});
+      G.next=Math.max(0.28, 1.1-G.t*0.012)/G.lv*rand(0.6,1.3); }
+    for(const it of G.items){ it.y+=it.vy*dt; it.wob+=dt*3; if(!it.done && it.y>G.H+30){ it.done=true; if(!it.bad) G.hurt(it.x,G.H-40,'掉了！'); } }
+    G.items=G.items.filter(i=>!i.done); },
+  draw(g,G){ const gr=g.createLinearGradient(0,0,0,G.H); gr.addColorStop(0,'#7dd3fc'); gr.addColorStop(1,'#bbf7d0'); g.fillStyle=gr; g.fillRect(0,0,G.W,G.H); g.fillStyle='#65a30d'; g.fillRect(0,G.H-24,G.W,24);
+    for(const it of G.items){ g.font='52px serif'; g.fillText(it.e, it.x+Math.sin(it.wob)*6, it.y); } },
+  down(G,id,x,y){ let best=null, bd=60; for(const it of G.items){ const d=dist(x,y,it.x,it.y); if(d<bd){ bd=d; best=it; } } if(!best) return; best.done=true;
+    if(best.bad){ G.burst(best.x,best.y,['#78716c','#f97316']); G.hurt(best.x,best.y,'💥 -❤️'); } else { G.burst(best.x,best.y,['#fde047','#f472b6','#fff']); G.add(best.gold?3:1,best.x,best.y); G.snd(best.gold?1100:700); } }
+});
+</script></body></html>

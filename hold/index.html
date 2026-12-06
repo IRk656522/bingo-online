@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作遊戲</title><link rel="icon" href="../img/icons/hold.webp">
+<link rel="stylesheet" href="../common/common.css?v=27"><script src="../common/nozoom.js?v=27"></script><script src="../common/coop.js?v=27"></script>
+</head><body><script>
+coopGame({ id:'hold', title:'按住不放', icon:'✋', lives:3, needMulti:true,
+  rule:'畫面會陸續出現圓圈，每個圓圈都要<b>有人用手指按住</b>！沒被按住的圓圈外框會慢慢變紅，<b>倒數完就扣一顆 ❤️</b>。圓圈會越來越多、還會移動，大家的手指要擠在一起分工！撐越久分數越高。',
+  init(G){ G.cs=[]; G.next=0.2; G.acc=0; },
+  hud:G=>`${G.cs.length} 個圈`,
+  update(G,dt){ G.next-=dt; const maxN=Math.min(10, 1+Math.floor(G.t/7*G.lv));
+    if(G.next<=0 && G.cs.length<maxN){ let x,y,ok=false; for(let k=0;k<40&&!ok;k++){ x=rand(50,G.W-50); y=rand(70,G.H-50); ok=G.cs.every(c=>dist(x,y,c.x,c.y)>110); }
+      G.cs.push({x,y,r:42,grace:2.2/G.lv+1,left:2.2/G.lv+1,born:G.t,vx:0,vy:0,col:`hsl(${Math.floor(Math.random()*360)},80%,60%)`}); G.next=Math.max(2.5,6-G.t*0.04)/G.lv; G.snd(880,.1,'sine'); }
+    const movers=G.t>20/G.lv;
+    for(const c of G.cs){ const held=Object.values(G.touches).some(t=>dist(t.x,t.y,c.x,c.y)<c.r+16);
+      c.held=held; if(held) c.left=Math.min(c.grace,c.left+dt*2); else { c.left-=dt; if(c.left<=0){ c.left=c.grace; G.hurt(c.x,c.y,'沒按住！'); } }
+      if(movers){ if(!c.vx&&!c.vy){ const a=rand(0,6.28); c.vx=Math.cos(a)*18*G.lv; c.vy=Math.sin(a)*18*G.lv; } c.x+=c.vx*dt; c.y+=c.vy*dt; if(c.x<45||c.x>G.W-45) c.vx*=-1; if(c.y<65||c.y>G.H-45) c.vy*=-1; } }
+    G.acc+=dt*G.cs.filter(c=>c.held).length; if(G.acc>=1){ const n=Math.floor(G.acc); G.acc-=n; G.score+=n; } },
+  draw(g,G){ g.fillStyle='#1e1b4b'; g.fillRect(0,0,G.W,G.H);
+    for(const c of G.cs){ const k=c.left/c.grace; g.beginPath(); g.arc(c.x,c.y,c.r,0,7); g.fillStyle=c.held?c.col:c.col+'55'; g.fill();
+      g.beginPath(); g.arc(c.x,c.y,c.r+8,-Math.PI/2,-Math.PI/2+Math.PI*2*k); g.lineWidth=7; g.strokeStyle=k>0.5?'#22c55e':k>0.25?'#eab308':'#ef4444'; g.stroke();
+      g.font='26px serif'; g.fillText(c.held?'😊':'😱',c.x,c.y+2); }
+    for(const t of Object.values(G.touches)){ g.beginPath(); g.arc(t.x,t.y,18,0,7); g.fillStyle='rgba(255,255,255,.25)'; g.fill(); } }
+});
+</script></body></html>

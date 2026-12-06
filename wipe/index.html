@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作遊戲</title><link rel="icon" href="../img/icons/wipe.webp">
+<link rel="stylesheet" href="../common/common.css?v=27"><script src="../common/nozoom.js?v=27"></script><script src="../common/coop.js?v=27"></script>
+</head><body><script>
+coopGame({ id:'wipe', title:'擦窗戶', icon:'🧽', lives:3,
+  rule:'窗戶又髒又起霧！大家一起用手指<b>在玻璃上擦</b>，在時間內擦到 <b>90%</b> 乾淨就過關。下雨和小鳥會一直把窗戶弄髒，越後面越髒越快！<br>時間到沒擦完扣一顆 ❤️。',
+  init(G){ G.level=0; this._next(G); },
+  _next(G){ G.level++; G.GX=24; G.GY=Math.round(24*G.H/G.W); G.dirt=new Float32Array(G.GX*G.GY).fill(1); G.time=Math.max(8,16-G.level*0.6)*(G.diff===0?1.4:G.diff===2?0.8:1); G.left=G.time; G.drops=[]; G.mud=[]; for(let i=0;i<4+G.level*2;i++) G.mud.push({x:rand(0,1),y:rand(0,1),r:rand(0.05,0.12)}); },
+  hud:G=>`第 ${G.level} 片・⏱ ${Math.ceil(G.left)}`,
+  _clean(G){ let s=0; for(const v of G.dirt) s+=v; return 1-s/G.dirt.length; },
+  update(G,dt){ G.left-=dt; const rate=(0.06+G.level*0.025)*G.lv;
+    if(Math.random()<dt*rate*6){ const cx=Math.floor(Math.random()*G.GX), cy=Math.floor(Math.random()*G.GY); for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const x=cx+dx, y=cy+dy; if(x>=0&&y>=0&&x<G.GX&&y<G.GY) G.dirt[y*G.GX+x]=Math.min(1,G.dirt[y*G.GX+x]+0.7); } G.drops.push({x:(cx+0.5)/G.GX*G.W,y:(cy+0.5)/G.GY*G.H,t:0.8}); }
+    G.drops=G.drops.filter(d=>(d.t-=dt)>0);
+    const c=this._clean(G); if(c>=0.9){ G.add(10+Math.ceil(G.left),G.W/2,G.H/2); G.snd(1200,.25,'sine'); this._next(G); return; }
+    if(G.left<=0){ G.hurt(G.W/2,G.H/2,'時間到！'); if(!G.dead) this._next(G); } },
+  draw(g,G){ const gr=g.createLinearGradient(0,0,0,G.H); gr.addColorStop(0,'#38bdf8'); gr.addColorStop(1,'#bae6fd'); g.fillStyle=gr; g.fillRect(0,0,G.W,G.H);
+    g.font='60px serif'; g.fillText('🌳',G.W*0.2,G.H*0.75); g.fillText('🏠',G.W*0.75,G.H*0.7); g.fillText('☀️',G.W*0.8,G.H*0.18);
+    const cw=G.W/G.GX, ch=G.H/G.GY; for(let y=0;y<G.GY;y++) for(let x=0;x<G.GX;x++){ const v=G.dirt[y*G.GX+x]; if(v>0.02){ g.fillStyle=`rgba(120,100,80,${v*0.92})`; g.fillRect(x*cw,y*ch,cw+1,ch+1); } }
+    for(const d of G.drops){ g.globalAlpha=d.t; g.font='26px serif'; g.fillText('💧',d.x,d.y); } g.globalAlpha=1;
+    g.strokeStyle='#78350f'; g.lineWidth=10; g.strokeRect(5,5,G.W-10,G.H-10); g.beginPath(); g.moveTo(G.W/2,0); g.lineTo(G.W/2,G.H); g.moveTo(0,G.H/2); g.lineTo(G.W,G.H/2); g.lineWidth=6; g.stroke();
+    const c=this._clean(G); g.fillStyle='#000a'; g.fillRect(G.W/2-80,G.H-34,160,24); g.fillStyle=c>=0.9?'#22c55e':'#facc15'; g.fillRect(G.W/2-78,G.H-32,156*Math.min(1,c/0.9),20); g.fillStyle='#fff'; g.font='bold 14px sans-serif'; g.fillText(Math.floor(c*100)+'% 乾淨',G.W/2,G.H-22); },
+  _wipe(G,x0,y0,x1,y1){ const cw=G.W/G.GX, ch=G.H/G.GY, R=Math.max(cw,ch)*1.6; const steps=Math.max(1,Math.ceil(dist(x0,y0,x1,y1)/(cw*0.5)));
+    for(let s=0;s<=steps;s++){ const x=x0+(x1-x0)*s/steps, y=y0+(y1-y0)*s/steps; const gx=Math.floor(x/cw), gy=Math.floor(y/ch);
+      for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++){ const X=gx+dx, Y=gy+dy; if(X<0||Y<0||X>=G.GX||Y>=G.GY) continue; const d=dist(x,y,(X+0.5)*cw,(Y+0.5)*ch); if(d<R){ const i=Y*G.GX+X; G.dirt[i]=Math.max(0,G.dirt[i]-0.35*(1-d/R)); } } } },
+  down(G,id,x,y){ this._wipe(G,x,y,x,y); }, move(G,id,x,y,px,py){ this._wipe(G,px,py,x,y); }
+});
+</script></body></html>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作遊戲</title><link rel="icon" href="../img/icons/sheep.webp">
+<link rel="stylesheet" href="../common/common.css?v=27"><script src="../common/nozoom.js?v=27"></script><script src="../common/coop.js?v=27"></script>
+</head><body><script>
+coopGame({ id:'sheep', title:'幫忙趕羊', icon:'🐑', lives:3,
+  rule:'羊群在草地上亂跑！大家把手指放在羊的<b>後面</b>，羊會<b>被嚇得往反方向跑</b>，把牠們全部趕進上面的柵欄！每隻 +1，時間內全部趕完就過關，下一關羊更多、更不聽話。<br>時間到沒趕完扣一顆 ❤️。',
+  init(G){ G.level=0; this._next(G); },
+  _next(G){ G.level++; const n=Math.min(12,2+G.level); G.sheep=[]; for(let i=0;i<n;i++) G.sheep.push({x:rand(40,G.W-40),y:rand(G.H*0.5,G.H-40),vx:0,vy:0,in:false,wt:0}); G.left=Math.max(14,22-G.level)*(G.diff===0?1.4:G.diff===2?0.85:1); G.pen={x:G.W*0.25,w:G.W*0.5,y:10,h:G.H*0.16}; },
+  hud:G=>`第 ${G.level} 關・⏱ ${Math.ceil(G.left)}`,
+  update(G,dt){ G.left-=dt; const P=G.pen;
+    for(const s of G.sheep){ if(s.in){ s.x=Math.max(P.x+20,Math.min(P.x+P.w-20,s.x+s.vx*dt)); s.y=Math.max(P.y+20,Math.min(P.y+P.h-10,s.y+s.vy*dt)); s.vx*=0.9; s.vy*=0.9; continue; }
+      for(const t of Object.values(G.touches)){ const d=dist(s.x,s.y,t.x,t.y); if(d<130){ const f=(130-d)/130*900; s.vx+=(s.x-t.x)/(d||1)*f*dt; s.vy+=(s.y-t.y)/(d||1)*f*dt; } }
+      s.wt-=dt; if(s.wt<=0){ s.wt=rand(0.5,1.5)/G.lv; const a=rand(0,6.28); s.vx+=Math.cos(a)*40*G.lv; s.vy+=Math.sin(a)*40*G.lv; }
+      for(const o of G.sheep) if(o!==s && !o.in){ const d=dist(s.x,s.y,o.x,o.y); if(d<34&&d>0){ s.vx+=(s.x-o.x)/d*60*dt*10; s.vy+=(s.y-o.y)/d*60*dt*10; } }
+      const sp=Math.hypot(s.vx,s.vy), mx=170; if(sp>mx){ s.vx*=mx/sp; s.vy*=mx/sp; } s.x+=s.vx*dt; s.y+=s.vy*dt; s.vx*=0.94; s.vy*=0.94;
+      if(s.x<20){ s.x=20; s.vx=Math.abs(s.vx); } if(s.x>G.W-20){ s.x=G.W-20; s.vx=-Math.abs(s.vx); } if(s.y>G.H-20){ s.y=G.H-20; s.vy=-Math.abs(s.vy); }
+      const inX=s.x>P.x+10&&s.x<P.x+P.w-10; if(s.y<P.y+P.h+5){ if(inX && s.y<P.y+P.h-8){ s.in=true; G.add(1,s.x,s.y); G.snd(660,.1,'sine'); } else if(!inX){ s.y=P.y+P.h+5; s.vy=Math.abs(s.vy); } } }
+    if(G.sheep.every(s=>s.in)){ G.add(5+Math.ceil(G.left),G.W/2,G.H/2); G.snd(1200,.3,'sine'); this._next(G); return; }
+    if(G.left<=0){ G.hurt(G.W/2,G.H/2,'時間到！'); if(!G.dead) this._next(G); } },
+  draw(g,G){ g.fillStyle='#4d7c0f'; g.fillRect(0,0,G.W,G.H); g.fillStyle='#65a30d'; for(let i=0;i<40;i++) g.fillRect((i*73)%G.W,(i*131)%G.H,4,10);
+    const P=G.pen; g.fillStyle='#a3e635'; g.fillRect(P.x,P.y,P.w,P.h); g.strokeStyle='#78350f'; g.lineWidth=6; g.beginPath(); g.moveTo(P.x,P.y+P.h); g.lineTo(P.x,P.y); g.lineTo(P.x+P.w,P.y); g.lineTo(P.x+P.w,P.y+P.h); g.stroke();
+    g.fillStyle='#78350f'; g.fillRect(0,P.y+P.h,P.x,6); g.fillRect(P.x+P.w,P.y+P.h,G.W-P.x-P.w,6); g.font='bold 14px sans-serif'; g.fillStyle='#fff'; g.fillText('⬇ 趕進來 ⬇',G.W/2,P.y+P.h-12);
+    for(const s of G.sheep){ g.font='38px serif'; g.save(); g.translate(s.x,s.y); if(s.vx>5) g.scale(-1,1); g.fillText('🐑',0,0); g.restore(); }
+    for(const t of Object.values(G.touches)){ g.beginPath(); g.arc(t.x,t.y,26,0,7); g.fillStyle='rgba(255,255,255,.25)'; g.fill(); g.font='28px serif'; g.fillText('🐕',t.x,t.y); } }
+});
+</script></body></html>

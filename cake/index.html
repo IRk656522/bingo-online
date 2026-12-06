@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作遊戲</title><link rel="icon" href="../img/icons/cake.webp">
+<link rel="stylesheet" href="../common/common.css?v=27"><script src="../common/nozoom.js?v=27"></script><script src="../common/coop.js?v=27"></script>
+</head><body><script>
+coopGame({ id:'cake', title:'保護蛋糕', icon:'🎂', heart:'🍰', emptyHeart:'▫️',
+  rule:'蟲子會從<b>四面八方</b>爬向中間的蛋糕！大家分區防守，<b>點死牠們</b>：🐜 點一下、🪳 蟑螂要點 2 下、🐞 瓢蟲 +3。<br>蟲子<b>爬到蛋糕</b>就會吃掉一塊 🍰，5 塊吃光就輸了！',
+  init(G){ G.bugs=[]; G.next=0.8; G.splats=[]; },
+  update(G,dt){ G.next-=dt; const cx=G.W/2, cy=G.H/2;
+    if(G.next<=0){ const side=Math.floor(Math.random()*4), r=Math.random(), type=r<0.2+Math.min(0.15,G.t*0.003)?'r':r>0.9?'l':'a';
+      const p=side===0?[rand(0,G.W),-20]:side===1?[G.W+20,rand(0,G.H)]:side===2?[rand(0,G.W),G.H+20]:[-20,rand(0,G.H)];
+      G.bugs.push({x:p[0],y:p[1],type,hp:type==='r'?2:1,sp:(type==='r'?55:type==='l'?45:40)*G.lv*(1+G.t/70)*rand(0.8,1.2),wig:rand(0,6)}); G.next=Math.max(0.3,1.3-G.t*0.012)/G.lv*rand(0.6,1.3); }
+    for(const b of G.bugs){ const dx=cx-b.x, dy=cy-b.y, d=Math.hypot(dx,dy); b.wig+=dt*8; b.ang=Math.atan2(dy,dx);
+      b.x+=dx/d*b.sp*dt+Math.cos(b.wig)*0.6; b.y+=dy/d*b.sp*dt+Math.sin(b.wig)*0.6; if(d<45 && !b.done){ b.done=true; G.hurt(cx,cy-60,'被吃掉一塊！'); } }
+    G.bugs=G.bugs.filter(b=>!b.done); G.splats=G.splats.filter(s=>(s.t-=dt)>0); },
+  draw(g,G){ g.fillStyle='#fef3c7'; g.fillRect(0,0,G.W,G.H); g.strokeStyle='#fde68a'; for(let x=0;x<G.W;x+=40){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,G.H); g.stroke(); } for(let y=0;y<G.H;y+=40){ g.beginPath(); g.moveTo(0,y); g.lineTo(G.W,y); g.stroke(); }
+    const cx=G.W/2, cy=G.H/2; g.beginPath(); g.arc(cx,cy,58,0,7); g.fillStyle='#fff'; g.fill(); g.font='72px serif'; g.fillText(G.lives>=4?'🎂':G.lives>=2?'🍰':'🧁',cx,cy+4);
+    for(const s of G.splats){ g.globalAlpha=Math.min(1,s.t); g.font='34px serif'; g.fillText('💥',s.x,s.y); } g.globalAlpha=1;
+    for(const b of G.bugs){ g.save(); g.translate(b.x,b.y); g.rotate(b.ang+Math.PI/2); g.font=(b.type==='r'?44:36)+'px serif'; g.fillText(b.type==='r'?'🪳':b.type==='l'?'🐞':'🐜',0,0); g.restore(); if(b.type==='r'&&b.hp===1){ g.font='14px sans-serif'; g.fillStyle='#ef4444'; g.fillText('再一下',b.x,b.y-28); } } },
+  down(G,id,x,y){ let hit=null, bd=42; for(const b of G.bugs){ const d=dist(x,y,b.x,b.y); if(d<bd){ bd=d; hit=b; } } if(!hit) return;
+    hit.hp--; G.snd(300+Math.random()*200,.05,'square'); if(hit.hp>0) return; hit.done=true; G.splats.push({x:hit.x,y:hit.y,t:0.6}); G.add(hit.type==='l'?3:hit.type==='r'?2:1,hit.x,hit.y); }
+});
+</script></body></html>

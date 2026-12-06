@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作遊戲</title><link rel="icon" href="../img/icons/simon.webp">
+<link rel="stylesheet" href="../common/common.css?v=27"><script src="../common/nozoom.js?v=27"></script><script src="../common/coop.js?v=27"></script>
+</head><body><script>
+const PC=['#ef4444','#3b82f6','#22c55e','#eab308','#a855f7','#f97316','#06b6d4','#ec4899','#84cc16'], PF=[262,330,392,523,587,659,784,880,988];
+coopGame({ id:'simon', title:'一起記順序', icon:'🧠', lives:3,
+  rule:'色塊會<b>依序亮起</b>，看完後大家一起<b>照順序按回來</b>！每過一關順序就多一個。人多可以<b>分工記</b>：你記前面、我記後面！<br>按錯扣一顆 ❤️（同一關重來一次）。',
+  init(G){ G.n=[4,6,9][G.diff]; G.seq=[]; G.cols=G.n===4?2:3; this._round(G); },
+  hud:G=>`第 ${G.seq.length} 關`,
+  _round(G){ G.seq.push(Math.floor(Math.random()*G.n)); this._show(G); },
+  _show(G){ G.mode='show'; G.idx=0; G.timer=0.8; G.lit=-1; G.input=0; },
+  update(G,dt){ const sp=Math.max(0.28,0.6-G.seq.length*0.02)/G.lv;
+    if(G.mode==='show'){ G.timer-=dt; if(G.timer<=0){ if(G.lit>=0){ G.lit=-1; G.timer=sp*0.4; G.idx++; if(G.idx>=G.seq.length){ G.mode='input'; G.input=0; } } else { G.lit=G.seq[G.idx]; G.snd(PF[G.lit],sp*0.9,'sine',0.12); G.timer=sp; } } }
+    if(G.flashT>0) G.flashT-=dt; if(G.mode==='wait'){ G.timer-=dt; if(G.timer<=0) G.next==='round'?this._round(G):this._show(G); } },
+  _rect(G,i){ const cols=G.cols, rows=Math.ceil(G.n/cols), pad=10, top=50, w=(G.W-pad*(cols+1))/cols, h=(G.H-top-pad*(rows+1))/rows; return [pad+(i%cols)*(w+pad), top+pad+Math.floor(i/cols)*(h+pad), w, h]; },
+  draw(g,G){ g.fillStyle='#0f172a'; g.fillRect(0,0,G.W,G.H);
+    for(let i=0;i<G.n;i++){ const [x,y,w,h]=this._rect(G,i), on=G.lit===i || (G.flashI===i&&G.flashT>0); g.fillStyle=PC[i]; g.globalAlpha=on?1:0.35; g.beginPath(); g.roundRect(x,y,w,h,18); g.fill(); g.globalAlpha=1; if(on){ g.lineWidth=5; g.strokeStyle='#fff'; g.stroke(); } }
+    g.font='bold 18px sans-serif'; g.fillStyle='#fff'; g.fillText(G.mode==='show'?'👀 看清楚…':G.mode==='input'?`👆 換你們按！（${G.input}/${G.seq.length}）`:'', G.W/2, 32); },
+  down(G,id,x,y){ if(G.mode!=='input') return; let hit=-1; for(let i=0;i<G.n;i++){ const [rx,ry,w,h]=this._rect(G,i); if(x>=rx&&x<=rx+w&&y>=ry&&y<=ry+h) hit=i; } if(hit<0) return;
+    G.flashI=hit; G.flashT=0.2; G.snd(PF[hit],0.18,'sine',0.12);
+    if(hit===G.seq[G.input]){ G.input++; if(G.input>=G.seq.length){ G.add(G.seq.length,G.W/2,G.H/2); G.mode='wait'; G.timer=0.9; G.next='round'; } }
+    else { G.hurt(x,y,'按錯了！'); if(!G.dead){ G.mode='wait'; G.timer=1.1; G.next='show'; } } }
+});
+</script></body></html>
