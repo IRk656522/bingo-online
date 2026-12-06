@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script><script src="../common/common.js?v=24"></script>
+<style>
+.pc { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:42px; height:60px; background:#fff; color:#111; border-radius:7px; font-weight:800; font-size:16px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
+.pc.red { color:#dc2626; } .pc.back { background:repeating-linear-gradient(45deg,#4338ca,#4338ca 5px,#6366f1 5px,#6366f1 10px); } .pc.dim { opacity:.35; } .pc.can { box-shadow:0 0 0 3px #facc15; cursor:pointer; } .pc.sel { transform:translateY(-8px); box-shadow:0 0 0 3px var(--accent); }
+.hand { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:8px; }
+.info { text-align:center; color:var(--muted); min-height:22px; margin:8px 0; font-size:14px; }
+.rowT { background:#14532d; border-radius:10px; padding:6px; margin:6px 0; display:flex; align-items:center; gap:6px; min-height:74px; cursor:pointer; }
+.rowT .lbl { width:52px; font-size:13px; color:#bbf7d0; flex-shrink:0; text-align:center; } .rowT .lbl b { display:block; font-size:15px; color:#fff; }
+.rowT.bad { outline:2px solid #ef4444; }
+.acts { display:flex; gap:8px; margin-top:8px; } .acts button { margin:0; }
+.res { background:#0f172a; border-radius:10px; padding:8px; margin:6px 0; font-size:13px; } .res .cards { display:flex; gap:3px; flex-wrap:wrap; margin:3px 0; } .res .pc { width:30px; height:42px; font-size:12px; }
+.warn { color:#f87171; text-align:center; min-height:20px; font-size:14px; }
+</style></head><body><script>
+// 牌 0~51：點數 c%13（0=2 … 12=A），花色 Math.floor(c/13)
+const PR=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], PS=['♠','♥','♦','♣'];
+const pr=c=>c%13, ps=c=>Math.floor(c/13);
+const pcard=(c,cls='')=>`<div class="pc ${ps(c)===1||ps(c)===2?'red':''} ${cls}" data-c="${c}"><span>${PR[pr(c)]}</span><span>${PS[ps(c)]}</span></div>`;
+const CAT=['高牌','一對','兩對','三條','順子','同花','葫蘆','鐵支','同花順'];
+// 評分：分類*16^5 + 踢腳；3 張或 5 張都可
+function evalHand(cs){ const rs=cs.map(pr).sort((a,b)=>b-a), cnt={}; rs.forEach(r=>cnt[r]=(cnt[r]||0)+1);
+  const groups=Object.entries(cnt).map(([r,n])=>[+r,n]).sort((a,b)=>b[1]-a[1]||b[0]-a[0]), n=cs.length;
+  const flush=n===5 && cs.every(c=>ps(c)===ps(cs[0]));
+  let straightHi=-1; if(n===5 && groups.length===5){ if(rs[0]-rs[4]===4) straightHi=rs[0]; else if(rs.join()==='12,3,2,1,0') straightHi=3; }
+  let cat; if(straightHi>=0&&flush) cat=8; else if(groups[0][1]===4) cat=7; else if(groups[0][1]===3&&groups[1]&&groups[1][1]===2) cat=6; else if(flush) cat=5; else if(straightHi>=0) cat=4;
+  else if(groups[0][1]===3) cat=3; else if(groups[0][1]===2&&groups[1]&&groups[1][1]===2) cat=2; else if(groups[0][1]===2) cat=1; else cat=0;
+  const kick = straightHi>=0 ? [straightHi] : groups.map(g=>g[0]); let v=cat; for(let i=0;i<5;i++) v=v*16+(kick[i]??0); return v; }
+const catOf=v=>Math.floor(v/Math.pow(16,5));
+function best5(cs){ let best=-1, bc=null; const n=cs.length; for(let a=0;a<n;a++) for(let b=a+1;b<n;b++) for(let c=b+1;c<n;c++) for(let d=c+1;d<n;d++) for(let e=d+1;e<n;e++){ const h=[cs[a],cs[b],cs[c],cs[d],cs[e]], v=evalHand(h); if(v>best){ best=v; bc=h; } } return {v:best, cards:bc}; }
+
+const ROWS=[['頭墩',3],['中墩',5],['尾墩',5]];
+// 每一墩的大致強度（用來讓電腦排牌）
+const rowScore=(cs,i)=>{ const v=evalHand(cs), c=catOf(v), hi=(v%Math.pow(16,5))/Math.pow(16,5); return i===0 ? [0,1.6,0,4][c]+hi*0.9 : c*(i===1?1.25:1)+hi*0.9; };
+const valid=rows=>evalHand(rows[2])>=evalHand(rows[1]) && evalHand(rows[1])>=evalHand(rows[0]) && !(catOf(evalHand(rows[0]))===0 && catOf(evalHand(rows[1]))===0 && evalHand(rows[1])<evalHand(rows[0]));
+const ok3v5=(front, mid)=>{ // 頭墩（3 張）要小於中墩：比分類，同分類比點數
+  const a=evalHand(front), b=evalHand(mid); return catOf(a)<catOf(b) || (catOf(a)===catOf(b) && Math.floor(a/Math.pow(16,2))<=Math.floor(b/Math.pow(16,2))); };
+const isValid=rows=>evalHand(rows[2])>=evalHand(rows[1]) && ok3v5(rows[0],rows[1]);
+function arrange(hand, lv){ const h=hand.slice(), n=13; let best=null, bv=-1e9, tries=0; const lim=[400,5000,30000][lv];
+  for(let a=0;a<n;a++) for(let b=a+1;b<n;b++) for(let c=b+1;c<n;c++) for(let d=c+1;d<n;d++) for(let e=d+1;e<n;e++){
+    const back=[h[a],h[b],h[c],h[d],h[e]], rest=h.filter((_,i)=>![a,b,c,d,e].includes(i)), bv5=evalHand(back);
+    for(let p=0;p<8;p++) for(let q=p+1;q<8;q++) for(let r=q+1;r<8;r++) for(let t=r+1;t<8;t++) for(let u=t+1;u<8;u++){
+      if(++tries>lim && best) return best; const mid=[rest[p],rest[q],rest[r],rest[t],rest[u]]; if(evalHand(mid)>bv5) continue;
+      const front=rest.filter((_,i)=>![p,q,r,t,u].includes(i)); if(!ok3v5(front,mid)) continue;
+      const v=rowScore(front,0)*1.3+rowScore(mid,1)+rowScore(back,2)+(lv===0?Math.random()*6:0); if(v>bv){ bv=v; best=[front,mid,back]; } } }
+  return best; }
+const cmpRow=(x,y)=>Math.sign(evalHand(x)-evalHand(y));
+startApp({ id:'thirteen', title:'十三支', icon:'🎴', minPlayers:2, maxPlayers:4, maxBots:3, defBots:3, privacy:true,
+  localTurn:s=>(s.players.find(p=>!p.bot&&!s.done[p.id])||{}).id,
+  rule:'每人 13 張牌，排成三墩：<b>頭墩 3 張、中墩 5 張、尾墩 5 張</b>，而且要 <b>尾墩 ≥ 中墩 ≥ 頭墩</b>（不然叫「倒水」，三墩全輸）。大家排好後一起亮牌，每一墩跟每位對手比大小，贏一墩 +1、輸一墩 −1；三墩全贏同一人叫「打槍」，分數加倍。牌型大小：高牌 < 一對 < 兩對 < 三條 < 順子 < 同花 < 葫蘆 < 鐵支 < 同花順。打完所有局，總分最高的人獲勝！不會排可以按「自動排」。',
+  settingsHtml:'<label class="muted">局數</label><select id="rSel"><option value="1">1 局</option><option value="3" selected>3 局</option><option value="5">5 局</option></select>',
+  readSettings:()=>({r:+document.getElementById('rSel').value}),
+  init(players, set){ const st={ round:0, rounds:set.r, total:Object.fromEntries(players.map(p=>[p.id,0])), moves:0 }; this._deal(st, players); return st; },
+  _deal(s, players){ const d=[...Array(52).keys()].sort(()=>Math.random()-.5); s._priv={}; s.done={}; s.reveal=null; s.round++;
+    players.forEach((p,i)=>{ s._priv[p.id]={hand:d.slice(i*13,i*13+13)}; s.done[p.id]=false; }); s._arr={}; },
+  action(s, pid, a, ctx){ if(a.t!=='set' || s.done[pid] || s.reveal) return; const hand=s._priv[pid].hand, rows=a.rows;
+    if(!Array.isArray(rows) || rows.length!==3 || rows[0].length!==3 || rows[1].length!==5 || rows[2].length!==5) return;
+    const all=rows.flat(); if(new Set(all).size!==13 || !all.every(c=>hand.includes(c))) return;
+    s._arr[pid]=rows; s.done[pid]=true; s.moves++;
+    if(Object.values(s.done).every(x=>x)) this._score(s, ctx); },
+  _score(s, ctx){ const ids=s.players.map(p=>p.id), pts=Object.fromEntries(ids.map(i=>[i,0])), foul={};
+    ids.forEach(i=>foul[i]=!isValid(s._arr[i]));
+    for(let x=0;x<ids.length;x++) for(let y=x+1;y<ids.length;y++){ const A=ids[x], B=ids[y]; let w=0;
+      if(foul[A]&&foul[B]) w=0; else if(foul[A]) w=-6; else if(foul[B]) w=6; else { let r=[0,1,2].map(i=>cmpRow(s._arr[A][i],s._arr[B][i])); w=r.reduce((a,b)=>a+b,0); if(Math.abs(w)===3) w*=2; }
+      pts[A]+=w; pts[B]-=w; }
+    ids.forEach(i=>s.total[i]+=pts[i]); s.reveal={arr:s._arr, pts, foul};
+    const rd=s.round; ctx.later(9000, st=>{ if(st.round!==rd) return; if(st.round>=st.rounds){ const m=Math.max(...Object.values(st.total)); st.phase='ended'; st.winners=Object.keys(st.total).filter(k=>st.total[k]===m); if(st.winners.length===st.players.length) st.draw=true; return; } this._deal(st, st.players); }); },
+  react(s, me, lv){ if(s.done[me] || s.reveal) return null; const rows=arrange(s._priv[me].hand, lv); return {delay:1500+Math.random()*3000, a:{t:'set', rows}}; },
+  tag:(s,p)=> s.total ? `總分 ${s.total[p.id]}${s.reveal?'':(s.done[p.id]?'・✅ 排好了':'・排牌中')}` : '',
+  render({state:s, mine, myId, send, area, nameOf}){
+    if(s.reveal){ const R=s.reveal; area.innerHTML=`<div class="center muted">第 ${s.round}/${s.rounds} 局結果（幾秒後自動下一局）</div>`+s.players.map(p=>`<div class="res"><div><b>${esc(p.name)}</b>　本局 ${R.pts[p.id]>0?'+':''}${R.pts[p.id]}　總分 ${s.total[p.id]}${R.foul[p.id]?'　<span style="color:#f87171">倒水！</span>':''}</div>${R.arr[p.id].map((row,i)=>`<div class="cards"><span class="muted" style="width:40px">${ROWS[i][0]}</span>${row.map(c=>pcard(c)).join('')}<span class="muted">${CAT[catOf(evalHand(row))]}</span></div>`).join('')}</div>`).join(''); return '亮牌！'; }
+    if(s.done[myId]){ area.innerHTML='<div class="center" style="padding:30px">✅ 已經排好了，等其他人…</div>'; return '等其他人排牌'; }
+    const hand=mine?.hand||[]; if(area._r!==s.round+':'+myId){ area._r=s.round+':'+myId; area._rows=[[],[],[]]; area._sel=null; }
+    const rows=area._rows, used=new Set(rows.flat()), left=hand.filter(c=>!used.has(c)).sort((a,b)=>pr(a)-pr(b)||ps(a)-ps(b));
+    const full=rows.every((r,i)=>r.length===ROWS[i][1]), good=full && isValid(rows);
+    const draw=()=>this.render(arguments[0]);
+    area.innerHTML=ROWS.map(([nm,n],i)=>`<div class="rowT ${full&&!good?'bad':''}" data-row="${i}"><div class="lbl"><b>${nm}</b>${rows[i].length}/${n}${rows[i].length===n?'<br>'+CAT[catOf(evalHand(rows[i]))]:''}</div>${rows[i].map(c=>pcard(c)).join('')}</div>`).join('')+
+      `<div class="warn">${full&&!good?'⚠ 倒水了！要尾墩 ≥ 中墩 ≥ 頭墩':area._sel!=null?'點一墩把選的牌放進去':'點一張牌，再點要放的那一墩；點墩裡的牌可以拿回來'}</div>
+      <div class="hand">${left.map(c=>pcard(c, c===area._sel?'sel':'can')).join('')}</div>
+      <div class="acts"><button class="secondary" id="auto">🪄 自動排</button><button class="secondary" id="clr">↩ 重來</button><button id="ok" ${good?'':'disabled'}>✅ 確定</button></div>`;
+    area.querySelectorAll('.hand .pc').forEach(e=>e.onclick=()=>{ const c=+e.dataset.c; area._sel= area._sel===c?null:c; draw(); });
+    area.querySelectorAll('.rowT').forEach(e=>e.onclick=ev=>{ const i=+e.dataset.row, pc=ev.target.closest('.pc');
+      if(pc && area._sel==null){ rows[i]=rows[i].filter(c=>c!==+pc.dataset.c); draw(); return; }
+      if(area._sel!=null && rows[i].length<ROWS[i][1]){ rows[i].push(area._sel); area._sel=null; draw(); } });
+    area.querySelector('#auto').onclick=()=>{ area._rows=arrange(hand,2); area._sel=null; draw(); };
+    area.querySelector('#clr').onclick=()=>{ area._rows=[[],[],[]]; area._sel=null; draw(); };
+    area.querySelector('#ok').onclick=()=>send({t:'set', rows});
+    return `🎴 第 ${s.round}/${s.rounds} 局：排好三墩`;
+  }
+});
+</script></body></html>

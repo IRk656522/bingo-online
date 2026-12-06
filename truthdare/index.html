@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>真心話大冒險</title><link rel="icon" href="../img/icons/truthdare.webp">
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script>
+<style>
+.lv { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .lv button { margin:0; background:#334155; } .lv button.on { background:var(--accent); }
+.who { text-align:center; font-size:20px; margin:6px 0; } .who b { color:#facc15; font-size:28px; }
+.pick { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .pick button { margin:0; padding:22px 0; font-size:22px; }
+.qcard { perspective:900px; margin:14px 0; min-height:200px; }
+.qin { position:relative; min-height:200px; transition:transform .6s; transform-style:preserve-3d; }
+.qin.flip { transform:rotateY(180deg); }
+.qf, .qb { position:absolute; inset:0; border-radius:18px; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; backface-visibility:hidden; font-size:22px; font-weight:800; line-height:1.5; }
+.qf { background:repeating-linear-gradient(45deg,#4338ca,#4338ca 10px,#6366f1 10px,#6366f1 20px); font-size:50px; }
+.qb { transform:rotateY(180deg); } .qb.t { background:#0e7490; } .qb.d { background:#b91c1c; }
+.qb small { display:block; font-size:14px; opacity:.8; margin-bottom:8px; }
+.row { display:flex; gap:8px; } .row button { margin:0; }
+</style></head><body><div class="wrap">
+<div class="topnav"><a href="../">← 遊戲選單</a></div>
+<h1 class="gh"><img src="../img/icons/truthdare.webp" alt="" onerror="this.remove()"> 真心話大冒險</h1>
+<div class="card" id="setup">
+  <label class="muted">玩家名字（用空白或逗號隔開，可以不填）</label>
+  <input id="names" placeholder="例如：小明 阿華 美美">
+  <div class="muted">尺度</div>
+  <div class="lv" id="lv"><button data-l="0">😇 溫和</button><button data-l="1" class="on">😏 普通</button><button data-l="2">🔥 刺激</button></div>
+  <button id="go">🎲 開始</button>
+  <p class="muted center" style="margin-top:10px">輪到的人選「真心話」或「大冒險」，翻開卡片照做！不想做可以喝一口飲料代替（自己定規則）。</p>
+</div>
+<div id="play" class="hidden"><div class="card">
+  <div class="who" id="who"></div>
+  <div class="pick" id="pick"><button id="bT" style="background:#0e7490">💬 真心話</button><button id="bD" style="background:#b91c1c">🔥 大冒險</button></div>
+  <div class="qcard"><div class="qin" id="qin"><div class="qf">❓</div><div class="qb" id="qb"></div></div></div>
+  <div class="row"><button class="secondary" id="again">🔄 換一題</button><button id="next">➡ 下一位</button></div>
+  <button class="secondary" id="back">⚙ 設定</button>
+</div></div>
+</div>
+<script>
+const Q={ t:[
+ ['你最喜歡的食物是什麼？','最近一次哭是什麼時候？','小時候最丟臉的一件事？','你最怕的動物是什麼？','手機裡最常用的 App 是哪個？','說出一個你的怪習慣','如果中樂透第一件事做什麼？','最想去哪個國家旅行？','你覺得自己最大的優點是？','最近一次說謊是什麼事？','你的第一個偶像是誰？','最喜歡的卡通是哪一部？','一天不用手機你做得到嗎？','說出在場一個人的優點'],
+ ['在場誰最可能偷吃你的零食？','你做過最瘋狂的事是什麼？','最近一次被罵是因為什麼？','手機相簿最後一張照片是什麼？（可以給大家看嗎）','你最受不了別人哪種行為？','如果可以交換人生一天，想跟在場誰換？','你有沒有偷偷喜歡過同學／同事？','你說過最尷尬的一句話？','曾經假裝生病請假嗎？','你最後悔的一件事？','在場誰最會說謊？','你覺得在場誰最適合當網紅？','最想刪掉的一則貼文是什麼？','你曾經偷看過別人的手機嗎？'],
+ ['說出你手機最近的搜尋紀錄前三筆','你最近一次心動是什麼時候？','打開聊天軟體，念出最近一則訊息（可以打碼名字）','在場你最想成為誰？為什麼？','你曾經對朋友說過最大的謊是？','說出一個從來沒跟人說過的秘密（可以是小事）','如果要跟在場一個人一起被困荒島，選誰？','你做過最後悔的告白／被告白經驗？','給在場每個人一個綽號','你最近一次哭是為了誰？','說出你最不想被爸媽知道的一件事（可以是小事）','你覺得自己哪裡最需要改進？']],
+ d:[
+ ['學一種動物叫三聲','用屁股寫出你的名字','模仿在場一個人說話，讓大家猜是誰','唱一首兒歌的前兩句','做 10 個深蹲','用奇怪的聲音說「我是最棒的」','單腳站立 15 秒','做出你覺得最帥／最美的表情','用三個字形容左邊的人','講一個冷笑話'],
+ ['讓右邊的人在你臉上畫一個小圖（用手指假裝也行）','用台語介紹自己','學機器人走路繞一圈','對著鏡頭比愛心拍一張醜照','用唱的說出今天吃了什麼','跟左邊的人互換一樣隨身物品到下一輪','做一個伏地挺身，並大喊「我愛運動」','用肢體表演一部電影，讓大家猜','給在場每人一個擁抱或擊掌','閉眼摸一個人的臉猜是誰'],
+ ['打電話給一個朋友說「我想你了」然後掛掉','讓大家看你的最近通話紀錄 5 秒','傳訊息跟某個朋友說「其實我一直很欣賞你」','在社群發一則「今天是我人生最美好的一天」','用撒嬌的語氣跟在場一個人借 10 元','讓右邊的人用你的手機發一則限時動態（內容要正常）','表演一段 15 秒的舞蹈','在場選一人對看 10 秒不能笑','模仿一個你認識的人的招牌動作','用最誇張的方式向在場一人告白（演的）']] };
+const $=id=>document.getElementById(id); let lv=1, names=[], idx=0, cur=null;
+$('lv').querySelectorAll('button').forEach(b=>b.onclick=()=>{ lv=+b.dataset.l; $('lv').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); });
+const pool={t:[],d:[]};
+function draw(k){ if(!pool[k].length) pool[k]=Q[k][lv].slice().sort(()=>Math.random()-.5); return pool[k].pop(); }
+function showWho(){ $('who').innerHTML = names.length ? `輪到 <b>${names[idx%names.length]}</b>` : '輪到下一位'; }
+function pick(k){ cur=k; const q=draw(k); const qb=$('qb'); qb.className='qb '+k; qb.innerHTML=`<div><small>${k==='t'?'💬 真心話':'🔥 大冒險'}</small>${q}</div>`; $('qin').classList.remove('flip'); void $('qin').offsetWidth; setTimeout(()=>$('qin').classList.add('flip'),50); }
+$('go').onclick=()=>{ names=$('names').value.split(/[\s,，、]+/).filter(Boolean); idx=Math.floor(Math.random()*Math.max(1,names.length)); pool.t=[]; pool.d=[]; $('setup').classList.add('hidden'); $('play').classList.remove('hidden'); $('qin').classList.remove('flip'); showWho(); };
+$('bT').onclick=()=>pick('t'); $('bD').onclick=()=>pick('d');
+$('again').onclick=()=>{ if(cur) pick(cur); };
+$('next').onclick=()=>{ idx++; cur=null; $('qin').classList.remove('flip'); showWho(); };
+$('back').onclick=()=>{ $('play').classList.add('hidden'); $('setup').classList.remove('hidden'); };
+</script></body></html>

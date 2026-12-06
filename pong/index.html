@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script><script src="../common/common.js?v=24"></script>
+<style>
+.pg { width:min(100%,380px); aspect-ratio:3/5; display:block; margin:0 auto; background:#0b1220; border:2px solid #334155; border-radius:12px; touch-action:none; }
+.sc { display:flex; justify-content:space-between; font-size:18px; margin-bottom:6px; }
+</style></head><body><script>
+const FW=300, FH=500, PW=70, PH=10, BR=7, TICK=33, WIN=5;
+startApp({ id:'pong', title:'Pong 乒乓', icon:'🏓', minPlayers:2, maxPlayers:2,
+  rule:'經典乒乓：用手指在畫面上左右滑動（或用滑鼠、方向鍵）移動自己的球拍，把球打回去。漏接對方得 1 分，<b>先拿到 5 分獲勝</b>！球會越打越快。<br>📱 一支手機兩人玩：選「同一支手機多人玩」，一人控制下半邊、一人控制上半邊。',
+  localTurn:()=>null,
+  init(players){ const [a,b]=players; return { side:{[a.id]:'bot', [b.id]:'top'}, pad:{[a.id]:0.5,[b.id]:0.5}, ball:null, score:{[a.id]:0,[b.id]:0}, serve:Math.random()<.5?a.id:b.id, stage:'count', gid:Math.random(), moves:0 }; },
+  start(s, ctx){ const g=s.gid; this._newBall(s); ctx.later(1500, st=>{ if(st.gid!==g) return; st.stage='run'; const loop=()=>ctx.later(TICK, s2=>{ if(s2.gid!==g||s2.phase!=='playing') return; this._tick(s2, ctx); loop(); }); loop(); }); },
+  _newBall(s){ const toBot=s.side[s.serve]==='top'; const ang=(Math.random()-.5)*0.9; const sp=5; s.ball={x:FW/2, y:FH/2, vx:Math.sin(ang)*sp, vy:(toBot?1:-1)*Math.cos(ang)*sp}; },
+  _tick(s, ctx){ if(s.stage!=='run') return; const b=s.ball; b.x+=b.vx; b.y+=b.vy;
+    if(b.x<BR){ b.x=BR; b.vx=Math.abs(b.vx); } if(b.x>FW-BR){ b.x=FW-BR; b.vx=-Math.abs(b.vx); }
+    const ids=Object.keys(s.side), bot=ids.find(k=>s.side[k]==='bot'), top=ids.find(k=>s.side[k]==='top');
+    const hit=(pid, y, dir)=>{ const px=s.pad[pid]*(FW-PW)+PW/2; if(Math.abs(b.x-px)<=PW/2+BR){ const off=(b.x-px)/(PW/2); const sp=Math.min(13, Math.hypot(b.vx,b.vy)*1.08+0.2); const ang=off*1.0; b.vx=Math.sin(ang)*sp; b.vy=dir*Math.cos(ang)*sp; b.y=y; return true; } return false; };
+    if(b.vy>0 && b.y>=FH-20-PH-BR && b.y<=FH-20+BR){ hit(bot, FH-20-PH-BR, -1); }
+    if(b.vy<0 && b.y<=20+PH+BR && b.y>=20-BR){ hit(top, 20+PH+BR, 1); }
+    if(b.y>FH+20 || b.y<-20){ const winner = b.y>FH ? top : bot; s.score[winner]++; s.moves++;
+      if(s.score[winner]>=WIN){ s.phase='ended'; s.winners=[winner]; return; }
+      s.serve = winner===top?bot:top; s.stage='point'; const g=s.gid; this._newBall(s); ctx.later(900, st=>{ if(st.gid===g) st.stage='run'; }); } },
+  action(s, pid, a){ if(a.t==='pad' && s.pad[pid]!=null){ s.pad[pid]=Math.max(0,Math.min(1,+a.x)); } },
+  react(s, me, lv){ if(s.stage==='count' || !s.ball) return null; const b=s.ball, myTop=s.side[me]==='top', coming= myTop ? b.vy<0 : b.vy>0;
+    let tx = coming ? b.x : FW/2; if(coming){ // 預測落點（含反彈）
+      const ty= myTop ? 20+PH : FH-20-PH; let t=(ty-b.y)/b.vy, x=b.x+b.vx*t; const W=FW-2*BR; x-=BR; x=((x%(2*W))+2*W)%(2*W); if(x>W) x=2*W-x; tx=x+BR; }
+    // 每次來球決定一個瞄準誤差，球越快誤差越大
+    const key=(coming?1:0)+':'+Math.sign(s.ball.vy)+':'+s.moves; if(s['_k'+me]!==key){ s['_k'+me]=key; const sp=Math.hypot(b.vx,b.vy); s['_e'+me]=(Math.random()*2-1)*[46,30,18][lv]*(sp/5); }
+    if(coming) tx += s['_e'+me]; const cur=s.pad[me]*(FW-PW)+PW/2, maxStep=[4,5.5,7.5][lv];
+    const nx=cur+Math.max(-maxStep,Math.min(maxStep,tx-cur)); return {delay:60, a:{t:'pad', x:(nx-PW/2)/(FW-PW)}}; },
+  tag:(s,p)=> s.score ? s.score[p.id]+' 分' : '',
+  render({state:s, myId, send, area, nameOf, locals, sendAs}){
+    const ids=Object.keys(s.side), lc=(locals||[]).filter(id=>ids.includes(id)), meTop = lc.length<2 && s.side[myId]==='top';
+    if(area._gid!==s.gid){ area._gid=s.gid;
+      area.innerHTML=`<div class="sc"><span id="s1"></span><span id="s2"></span></div><canvas class="pg" width="${FW}" height="${FH}"></canvas>`;
+      const cv=area.querySelector('canvas');
+      const toPad=(clientX, clientY)=>{ const r=cv.getBoundingClientRect(); let x=(clientX-r.left)/r.width*FW, y=(clientY-r.top)/r.height*FH; if(area._flip){ x=FW-x; y=FH-y; }
+        const st=area._s, list=area._lc.length>=2 ? area._lc : [area._me]; let pid=area._me;
+        if(area._lc.length>=2) pid = list.find(id=>st.side[id]===(y>FH/2?'bot':'top'));
+        if(!pid) return; const last=area._last||(area._last={}); const now=performance.now(); if(now-(last[pid]||0)<25) return; last[pid]=now; area._sendAs(pid,{t:'pad', x:(x-PW/2)/(FW-PW)}); };
+      const onT=e=>{ e.preventDefault(); for(const t of e.touches) toPad(t.clientX,t.clientY); };
+      cv.addEventListener('touchstart',onT,{passive:false}); cv.addEventListener('touchmove',onT,{passive:false});
+      cv.addEventListener('mousemove',e=>toPad(e.clientX,e.clientY));
+      if(!area._kb){ area._kb=true; const held={}; document.addEventListener('keydown',e=>{ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ e.preventDefault(); held[e.key]=1; } }); document.addEventListener('keyup',e=>{ delete held[e.key]; });
+        setInterval(()=>{ const st=area._s; if(!st||st.phase!=='playing') return; const d=(held.ArrowRight?1:0)-(held.ArrowLeft?1:0); if(!d) return; const dir=area._flip?-d:d; area._sendAs(area._me,{t:'pad', x:Math.max(0,Math.min(1,st.pad[area._me]+dir*0.04))}); },30); }
+    }
+    area._s=s; area._sendAs=sendAs; area._me=myId; area._lc=lc; area._flip=meTop;
+    const g=area.querySelector('canvas').getContext('2d'); g.fillStyle='#0b1220'; g.fillRect(0,0,FW,FH);
+    g.save(); if(meTop){ g.translate(FW,FH); g.rotate(Math.PI); }
+    g.strokeStyle='#334155'; g.setLineDash([8,8]); g.beginPath(); g.moveTo(0,FH/2); g.lineTo(FW,FH/2); g.stroke(); g.setLineDash([]);
+    for(const id of ids){ const x=s.pad[id]*(FW-PW), y= s.side[id]==='bot' ? FH-20-PH : 20; g.fillStyle= id===myId||lc.includes(id) ? '#22c55e' : '#f97316'; g.fillRect(x,y,PW,PH); }
+    if(s.ball){ g.fillStyle='#fff'; g.beginPath(); g.arc(s.ball.x,s.ball.y,BR,0,7); g.fill(); }
+    g.restore();
+    const bot=ids.find(k=>s.side[k]==='bot'), top=ids.find(k=>s.side[k]==='top'); const near=meTop?top:bot, far=meTop?bot:top;
+    area.querySelector('#s1').innerHTML=`⬇ ${esc(nameOf(near))} <b>${s.score[near]}</b>`; area.querySelector('#s2').innerHTML=`⬆ ${esc(nameOf(far))} <b>${s.score[far]}</b>`;
+    if(s.phase==='playing') return s.stage==='count'?'準備…':'🏓 先拿 5 分獲勝';
+  }
+});
+</script></body></html>

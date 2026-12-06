@@ -205,7 +205,7 @@ function startApp(G){
       $('status').textContent='換人囉'; $('resultBox').classList.add('hidden');
       $('handOk').onclick=()=>{ handTo=null; $('area').innerHTML=''; render(); }; return; }
     const myTurn = view.phase==='playing' && (G.localTurn&&local ? viewerOf(state)===myId : view.players[view.turn]?.id===myId);
-    const st = G.render({ state:view, mine:view.mine, myId, myTurn, send, area:$('area'), nameOf });
+    const st = G.render({ state:view, mine:view.mine, myId, myTurn, send, area:$('area'), nameOf, locals: local?humans().map(p=>p.id):null, sendAs:(pid,a)=> local ? doAction(pid,a) : send(a) });
     $('gamePlayers').innerHTML = view.players.map((p,i)=>`<li class="${view.phase==='playing'&&i===view.turn?'turn':''}">${esc(p.name)}${p.id===myId?'（你）':''}${view.winners.includes(p.id)?' 🏆':''}<span class="badge">${G.tag?G.tag(view,p):''}</span></li>`).join('');
     if(view.phase==='playing'){
       fxShownFor=null; $('resultBox').classList.add('hidden');

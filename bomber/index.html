@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script><script src="../common/common.js?v=24"></script>
+<style>
+.bm { width:min(100%,460px); aspect-ratio:13/11; display:block; margin:0 auto; border-radius:8px; image-rendering:pixelated; touch-action:none; }
+.ctl { display:grid; grid-template-columns:repeat(3,58px) 1fr; grid-template-rows:repeat(2,52px); gap:6px; margin-top:10px; align-items:center; }
+.ctl button { margin:0; height:100%; padding:0; font-size:22px; touch-action:none; }
+.ctl .bomb { grid-column:4; grid-row:1 / span 2; height:100%; font-size:30px; background:#dc2626; }
+.top { display:flex; justify-content:space-between; margin-bottom:6px; font-size:14px; } .timer { color:#f97316; font-weight:800; }
+</style></head><body><script>
+const W=13, H=11, TICK=100, FUSE=25, FLAME=5, COLS=['#22c55e','#3b82f6','#eab308','#ec4899'];
+const STARTS=[[1,1],[11,9],[11,1],[1,9]], DX=[1,0,-1,0], DY=[0,1,0,-1];
+const ITEM={r:'🔥',b:'💣',s:'👟'};
+startApp({ id:'bomber', title:'炸彈人', icon:'💣', minPlayers:2, maxPlayers:4, maxBots:3, noLocal:true,
+  rule:'在迷宮裡放炸彈，炸開木箱、炸飛對手！最後活下來的人獲勝；時間到還有好幾人活著，就比分數（炸箱子 +1、炸飛對手 +5、活著 +3）。炸彈 2.5 秒後爆炸，火焰往上下左右延伸（會被石牆擋住）。木箱炸開可能掉出道具：🔥 火焰變長、💣 可多放一顆、👟 跑更快。<b>被火焰碰到就出局</b>，最後活下來的人獲勝！操作：方向鍵＋空白鍵，手機用下面的按鈕。',
+  settingsHtml:'<label class="muted">時間</label><select id="tSel"><option value="120">2 分鐘</option><option value="180" selected>3 分鐘</option></select>',
+  readSettings:()=>({t:+document.getElementById('tSel').value}),
+  init(players, set){ const g=[]; for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const hard= x===0||y===0||x===W-1||y===H-1||(x%2===0&&y%2===0); g.push(hard?1:(Math.random()<0.62?2:0)); }
+    const pl={}; players.forEach((p,i)=>{ const [x,y]=STARTS[i]; for(const [dx,dy] of [[0,0],[1,0],[0,1],[-1,0],[0,-1],[2,0],[0,2],[-2,0],[0,-2]]){ const X=x+dx, Y=y+dy; if(X>0&&Y>0&&X<W-1&&Y<H-1&&g[Y*W+X]===2) g[Y*W+X]=0; }
+      pl[p.id]={x,y,alive:true,max:1,range:2,cdMax:2,cd:0,dir:-1,c:COLS[i],sc:0}; });
+    return { g, pl, bombs:[], flames:{}, items:{}, T:set.t, tick:0, stage:'count', gid:Math.random(), moves:0, seq:0 }; },
+  start(s, ctx){ const g=s.gid; s.endsAt=Date.now()+2000+s.T*1000;
+    ctx.later(2000, st=>{ if(st.gid!==g) return; st.stage='run'; const loop=()=>ctx.later(TICK, s2=>{ if(s2.gid!==g||s2.phase!=='playing') return; this._tick(s2); loop(); }); loop(); });
+    ctx.later(2000+s.T*1000, st=>{ if(st.gid!==g) return; const sc=k=>st.pl[k].sc+(st.pl[k].alive?3:0); const m=Math.max(...Object.keys(st.pl).map(sc)); st.phase='ended'; st.winners=Object.keys(st.pl).filter(k=>sc(k)===m); st.note='時間到！比分數：炸箱子 +1、炸飛對手 +5、活著 +3'; }); },
+  _free(s,x,y){ return s.g[y*W+x]===0 && !s.bombs.some(b=>b.x===x&&b.y===y); },
+  _blast(s,b){ const cells=[[b.x,b.y]]; for(let d=0;d<4;d++) for(let k=1;k<=b.range;k++){ const x=b.x+DX[d]*k, y=b.y+DY[d]*k, v=s.g[y*W+x]; if(v===1) break; cells.push([x,y]); if(v===2) break; } return cells; },
+  _tick(s){ s.tick++;
+    if(!s.frenzy && s.tick >= (s.T-50)*1000/TICK){ s.frenzy=true; s.msg='🔥 狂暴模式！火力全開'; for(const p of Object.values(s.pl)){ p.range+=2; p.max+=1; } }
+    for(const [id,p] of Object.entries(s.pl)){ if(!p.alive) continue; if(p.cd>0){ p.cd--; continue; } if(p.dir<0) continue;
+      const nx=p.x+DX[p.dir], ny=p.y+DY[p.dir]; if(this._free(s,nx,ny)){ p.x=nx; p.y=ny; p.cd=p.cdMax-1; const it=s.items[ny*W+nx]; if(it){ if(it==='r') p.range++; if(it==='b') p.max++; if(it==='s') p.cdMax=1; delete s.items[ny*W+nx]; } } }
+    for(const k of Object.keys(s.flames)){ if(--s.flames[k]<=0) delete s.flames[k]; }
+    s.bombs.forEach(b=>b.t--);
+    let boom=s.bombs.filter(b=>b.t<=0);
+    while(boom.length){ const b=boom.pop(); s.bombs=s.bombs.filter(x=>x!==b);
+      for(const [x,y] of this._blast(s,b)){ const i=y*W+x; s.flames[i]=FLAME; s._fo=s._fo||{}; s._fo[i]=b.o; if(s.g[i]===2){ s.g[i]=0; if(s.pl[b.o]) s.pl[b.o].sc+=1; const r=Math.random(); if(r<0.33) s._drop=(s._drop||[]).concat([[i, r<0.13?'r':r<0.25?'b':'s']]); } else delete s.items[i];
+        const ch=s.bombs.find(o=>o.x===x&&o.y===y); if(ch && !boom.includes(ch)){ ch.t=0; boom.push(ch); } } }
+    if(s._drop){ s._drop.forEach(([i,t])=>s.items[i]=t); s._drop=null; }
+    for(const [id,p] of Object.entries(s.pl)) if(p.alive && s.flames[p.y*W+p.x]){ p.alive=false; const k=(s._fo||{})[p.y*W+p.x]; if(k && k!==id && s.pl[k]) s.pl[k].sc+=5; }
+    const al=Object.keys(s.pl).filter(k=>s.pl[k].alive);
+    if(al.length<=1){ s.phase='ended'; s.winners=al; if(!al.length){ s.draw=true; s.note='同歸於盡！'; } } },
+  action(s, pid, a){ const p=s.pl[pid]; if(!p||!p.alive||s.stage!=='run') return;
+    if(a.t==='mv' && a.d>=-1 && a.d<=3){ p.dir=a.d; }
+    if(a.t==='bomb' && s.bombs.filter(b=>b.o===pid).length<p.max && !s.bombs.some(b=>b.x===p.x&&b.y===p.y)){ s.bombs.push({x:p.x,y:p.y,o:pid,t:s.frenzy?18:FUSE,range:p.range}); s.moves++; } },
+  react(s, me, lv){ const p=s.pl[me]; if(s.stage!=='run'||!p.alive||s['_t'+me]===s.tick) return null;
+    if(lv===0 && s.tick%2) return null; s['_t'+me]=s.tick;
+    const danger=new Set(Object.keys(s.flames).map(Number)); for(const b of s.bombs) for(const [x,y] of this._blast(s,b)) danger.add(y*W+x);
+    const walk=(x,y)=>x>0&&y>0&&x<W-1&&y<H-1&&this._free(s,x,y)&&!s.flames[y*W+x];
+    const bfs=(goal, avoid)=>{ const seen=new Set([p.y*W+p.x]), q=[[p.x,p.y,-1,0]]; while(q.length){ const [x,y,d0,dist]=q.shift(); if(dist>0 && goal(x,y)) return d0; if(dist>14) continue;
+        for(let d=0;d<4;d++){ const nx=x+DX[d], ny=y+DY[d], k=ny*W+nx; if(seen.has(k)||!walk(nx,ny)) continue; if(avoid && danger.has(k) && !goal(nx,ny)) continue; seen.add(k); q.push([nx,ny,d0<0?d:d0,dist+1]); } } return null; };
+    const here=p.y*W+p.x;
+    if(danger.has(here) && Math.random()<[0.3,0.12,0.04][lv]) return null;  // 反應慢半拍
+    if(danger.has(here)){ const d=bfs((x,y)=>!danger.has(y*W+x), false); return {delay:15, a:{t:'mv', d:d??-1}}; }
+    const enemies=Object.entries(s.pl).filter(([k,q])=>k!==me&&q.alive).map(([k,q])=>q);
+    const lineHit=()=>this._blast(s,{x:p.x,y:p.y,range:p.range}).some(([x,y])=>s.g[y*W+x]===2 || enemies.some(e=>e.x===x&&e.y===y));
+    const canBomb = s.bombs.filter(b=>b.o===me).length<p.max && !s.bombs.some(b=>b.x===p.x&&b.y===p.y);
+    if(canBomb && lineHit() && Math.random()<[0.5,0.8,1][lv]){
+      const fut=new Set(danger); this._blast(s,{x:p.x,y:p.y,range:p.range}).forEach(([x,y])=>fut.add(y*W+x));
+      const ok = bfs((x,y)=>!fut.has(y*W+x) && !danger.has(y*W+x), true)!=null && (lv>0 || Math.random()<0.6);  // 放了之後有地方躲才放
+      if(ok || (lv===0 && Math.random()<0.15)) return {delay:15, a:{t:'bomb'}}; }
+    const itemGoal=(x,y)=>!!s.items[y*W+x];
+    const boxGoal=(x,y)=>[0,1,2,3].some(d=>s.g[(y+DY[d])*W+x+DX[d]]===2);
+    const enemyGoal=(x,y)=>enemies.some(e=>(e.x===x&&Math.abs(e.y-y)<=p.range)||(e.y===y&&Math.abs(e.x-x)<=p.range));
+    let d = lv===2 && s.tick>300 ? null : bfs(itemGoal,true); if(d==null) d = lv===2 && Math.random()<0.5 ? (bfs(enemyGoal,true) ?? bfs(boxGoal,true)) : (bfs(boxGoal,true) ?? bfs(enemyGoal,true));
+    if(lv===0 && Math.random()<0.25) d=Math.floor(Math.random()*4);
+    if(d!=null){ const nx=p.x+DX[d], ny=p.y+DY[d]; if(danger.has(ny*W+nx)) d=-1; }
+    return {delay:15, a:{t:'mv', d:d??-1}}; },
+  tag:(s,p)=> s.pl ? `<span style="color:${s.pl[p.id].c}">●</span> ${s.pl[p.id].sc} 分・${s.pl[p.id].alive?'🔥'+s.pl[p.id].range+' 💣'+s.pl[p.id].max:'💀 出局'}` : '',
+  render({state:s, myId, send, area}){
+    if(area._gid!==s.gid){ area._gid=s.gid;
+      area.innerHTML=`<div class="top"><span id="me"></span><span class="timer" id="tm"></span></div><canvas class="bm" width="${W*32}" height="${H*32}"></canvas>
+        <div class="ctl"><span></span><button class="secondary" data-d="3">⬆</button><span></span><button class="bomb" id="bb">💣</button><button class="secondary" data-d="2">⬅</button><button class="secondary" data-d="1">⬇</button><button class="secondary" data-d="0">➡</button></div>`;
+      area.querySelectorAll('[data-d]').forEach(b=>{ b.addEventListener('pointerdown',e=>{ e.preventDefault(); area._send({t:'mv', d:+b.dataset.d}); }); ['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>area._send({t:'mv', d:-1}))); });
+      area.querySelector('#bb').addEventListener('pointerdown',e=>{ e.preventDefault(); area._send({t:'bomb'}); });
+      if(!area._kb){ area._kb=true; const K={ArrowRight:0,ArrowDown:1,ArrowLeft:2,ArrowUp:3,d:0,s:1,a:2,w:3}; const held=[];
+        document.addEventListener('keydown',e=>{ if(!area._send) return; if(e.key===' '){ e.preventDefault(); area._send({t:'bomb'}); } if(K[e.key]!=null){ e.preventDefault(); if(!held.includes(K[e.key])){ held.push(K[e.key]); area._send({t:'mv', d:K[e.key]}); } } });
+        document.addEventListener('keyup',e=>{ if(K[e.key]!=null){ const i=held.indexOf(K[e.key]); if(i>=0) held.splice(i,1); area._send({t:'mv', d:held.length?held[held.length-1]:-1}); } }); }
+      clearInterval(area._ti); area._ti=setInterval(()=>{ const st=area._s, tm=area.querySelector('#tm'); if(tm) tm.textContent= st.phase==='playing' ? '⏱ '+Math.max(0,Math.ceil((st.endsAt-Date.now())/1000)) : ''; },500);
+    }
+    area._s=s; area._send=send;
+    const g=area.querySelector('canvas').getContext('2d'), Z=32; g.textAlign='center'; g.textBaseline='middle';
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const v=s.g[y*W+x]; g.fillStyle= v===1?'#475569': v===2?'#a16207':'#4d7c0f'; g.fillRect(x*Z,y*Z,Z,Z);
+      if(v===1){ g.fillStyle='#64748b'; g.fillRect(x*Z+2,y*Z+2,Z-4,Z-4); } if(v===2){ g.strokeStyle='#713f12'; g.strokeRect(x*Z+3,y*Z+3,Z-6,Z-6); } else if(v===0 && (x+y)%2){ g.fillStyle='#4a7a10'; g.fillRect(x*Z,y*Z,Z,Z); } }
+    g.font='20px serif'; for(const [i,t] of Object.entries(s.items)) g.fillText(ITEM[t], (i%W)*Z+Z/2, Math.floor(i/W)*Z+Z/2+1);
+    for(const b of s.bombs){ g.font=(22+(b.t%4<2?3:0))+'px serif'; g.fillText('💣', b.x*Z+Z/2, b.y*Z+Z/2+1); }
+    for(const i of Object.keys(s.flames)){ g.fillStyle='rgba(249,115,22,.85)'; g.fillRect((i%W)*Z+2, Math.floor(i/W)*Z+2, Z-4, Z-4); g.fillStyle='rgba(254,240,138,.8)'; g.fillRect((i%W)*Z+9, Math.floor(i/W)*Z+9, Z-18, Z-18); }
+    for(const [id,p] of Object.entries(s.pl)){ if(!p.alive) continue; g.fillStyle=p.c; g.beginPath(); g.arc(p.x*Z+Z/2,p.y*Z+Z/2,12,0,7); g.fill(); g.fillStyle='#fff'; g.fillRect(p.x*Z+11,p.y*Z+12,4,4); g.fillRect(p.x*Z+18,p.y*Z+12,4,4);
+      if(id===myId){ g.strokeStyle='#fff'; g.lineWidth=2; g.beginPath(); g.arc(p.x*Z+Z/2,p.y*Z+Z/2,14,0,7); g.stroke(); g.lineWidth=1; } }
+    if(s.stage==='count'){ g.fillStyle='rgba(0,0,0,.5)'; g.fillRect(0,0,W*Z,H*Z); g.fillStyle='#fff'; g.font='bold 36px sans-serif'; g.fillText('準備…',W*Z/2,H*Z/2); }
+    const me=s.pl[myId]; area.querySelector('#me').innerHTML= me ? `<span style="color:${me.c}">●</span> 你　🔥${me.range} 💣${me.max}${me.cdMax===1?' 👟':''}` : '';
+    if(s.phase==='playing') return !me?.alive ? '💀 你被炸飛了，觀戰中' : s.stage==='count'?'準備開始！': s.frenzy?'🔥 狂暴模式！火力全開':'💣 炸開箱子、炸飛對手！';
+  }
+});
+</script></body></html>

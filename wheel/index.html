@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>懲罰轉盤</title><link rel="icon" href="../img/icons/wheel.webp">
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script>
+<style>
+.wh { position:relative; width:min(100%,380px); margin:0 auto; }
+.wh canvas { width:100%; aspect-ratio:1; display:block; }
+.wh .ptr { position:absolute; top:-6px; left:50%; transform:translateX(-50%); font-size:40px; filter:drop-shadow(0 2px 2px #000); }
+.res { text-align:center; font-size:26px; font-weight:900; color:#facc15; min-height:40px; margin:10px 0; }
+.presets { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; } .presets button { width:auto; margin:0; padding:8px 12px; font-size:14px; background:#334155; }
+textarea { width:100%; min-height:150px; border-radius:10px; background:#0f172a; color:var(--text); border:1px solid #334155; padding:10px; font-size:16px; }
+.chk { display:flex; align-items:center; gap:8px; margin:8px 0; color:var(--muted); } .chk input { width:auto; margin:0; }
+</style></head><body><div class="wrap">
+<div class="topnav"><a href="../">← 遊戲選單</a></div>
+<h1 class="gh"><img src="../img/icons/wheel.webp" alt="" onerror="this.remove()"> 懲罰轉盤</h1>
+<div class="card">
+  <div class="wh"><canvas width="600" height="600"></canvas><div class="ptr">🔻</div></div>
+  <div class="res" id="res"></div>
+  <button id="spin">🎡 轉！</button>
+</div>
+<div class="card">
+  <div class="muted" style="margin-bottom:6px">快速選項</div>
+  <div class="presets" id="presets"></div>
+  <div class="muted">轉盤內容（一行一個）</div>
+  <textarea id="opts"></textarea>
+  <label class="chk"><input type="checkbox" id="rm"> 抽到的選項自動移除（適合抽順序）</label>
+</div>
+</div>
+<script>
+const P={ '😈 懲罰':['做 10 個深蹲','學狗叫三聲','喝一口飲料','唱一首歌','講冷笑話','誇獎左邊的人','醜照一張','單腳站 20 秒','模仿一位明星','跳一段舞','說一個秘密','免罰！'],
+ '💸 誰請客':['小明','阿華','美美','大雄'], '🍜 吃什麼':['滷肉飯','牛肉麵','火鍋','麥當勞','便當','拉麵','壽司','水餃','炒飯','鹹酥雞'],
+ '🧋 喝什麼':['珍珠奶茶','綠茶','紅茶拿鐵','多多綠','冬瓜茶','美式咖啡','檸檬紅茶','楊枝甘露'], '🔢 1~10':['1','2','3','4','5','6','7','8','9','10'], '⭕ 是或否':['是','否'] };
+const COLORS=['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899'];
+const $=id=>document.getElementById(id), cv=document.querySelector('canvas'), g=cv.getContext('2d');
+let rot=0, spinning=false;
+const opts=()=>$('opts').value.split('\n').map(x=>x.trim()).filter(Boolean);
+function paint(){ const o=opts(), n=Math.max(1,o.length), R=290; g.clearRect(0,0,600,600); g.save(); g.translate(300,300); g.rotate(rot);
+  for(let i=0;i<n;i++){ const a0=i/n*2*Math.PI-Math.PI/2, a1=(i+1)/n*2*Math.PI-Math.PI/2; g.beginPath(); g.moveTo(0,0); g.arc(0,0,R,a0,a1); g.closePath(); g.fillStyle=COLORS[i%COLORS.length]; if(n%COLORS.length===1&&i===n-1) g.fillStyle=COLORS[3]; g.fill(); g.strokeStyle='#0f172a'; g.lineWidth=3; g.stroke();
+    g.save(); g.rotate((a0+a1)/2); g.fillStyle='#fff'; g.font=`bold ${n>12?20:26}px sans-serif`; g.textAlign='right'; g.textBaseline='middle'; const t=o[i]||'（空）'; g.fillText(t.length>9?t.slice(0,9)+'…':t, R-18, 0); g.restore(); }
+  g.beginPath(); g.arc(0,0,34,0,7); g.fillStyle='#0f172a'; g.fill(); g.restore(); }
+function load(k){ $('opts').value=P[k].join('\n'); try{ localStorage.setItem('wheelOpts',$('opts').value); }catch(e){} paint(); $('res').textContent=''; }
+$('presets').innerHTML=Object.keys(P).map(k=>`<button data-k="${k}">${k}</button>`).join(''); $('presets').querySelectorAll('button').forEach(b=>b.onclick=()=>load(b.dataset.k));
+try{ $('opts').value=localStorage.getItem('wheelOpts')||P['😈 懲罰'].join('\n'); }catch(e){ $('opts').value=P['😈 懲罰'].join('\n'); }
+$('opts').oninput=()=>{ paint(); try{ localStorage.setItem('wheelOpts',$('opts').value); }catch(e){} };
+let ac; const tick=()=>{ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(), v=ac.createGain(); o.frequency.value=900; o.connect(v); v.connect(ac.destination); v.gain.value=.05; o.start(); o.stop(ac.currentTime+.02); }catch(e){} };
+$('spin').onclick=()=>{ const o=opts(); if(spinning||o.length<2) return; spinning=true; $('res').textContent='';
+  const n=o.length, target=Math.floor(Math.random()*n), start=rot, end=start+ (6+Math.random()*3)*2*Math.PI + ((2*Math.PI - ((start%(2*Math.PI))) ) - (target+0.5)/n*2*Math.PI + Math.PI*4)%(2*Math.PI);
+  const dur=4200, t0=performance.now(); let lastSeg=-1;
+  const step=t=>{ const k=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-k,3); rot=start+(end-start)*e; paint();
+    const seg=Math.floor(((-rot%(2*Math.PI)+2*Math.PI)%(2*Math.PI))/(2*Math.PI)*n); if(seg!==lastSeg){ lastSeg=seg; tick(); }
+    if(k<1) requestAnimationFrame(step); else { spinning=false; const idx=Math.floor((((-rot)%(2*Math.PI)+2*Math.PI)%(2*Math.PI))/(2*Math.PI)*n)%n; $('res').textContent='🎉 '+o[idx];
+      if($('rm').checked){ const arr=o.slice(); arr.splice(idx,1); $('opts').value=arr.join('\n'); setTimeout(paint,900); } } };
+  requestAnimationFrame(step); };
+paint();
+</script></body></html>

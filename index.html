@@ -3,7 +3,7 @@
 <title>連線小遊戲</title>
 <link rel="icon" href="img/icons/bingo.webp">
 <script>/* 舊的賓果邀請連結 ?room= 轉到賓果 */ if(location.search.includes('room=')) location.replace('bingo/'+location.search);</script>
-<link rel="stylesheet" href="common/common.css?v=23"><script src="common/nozoom.js?v=23"></script>
+<link rel="stylesheet" href="common/common.css?v=24"><script src="common/nozoom.js?v=24"></script>
 <style>
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px; }
 .t { position:relative; aspect-ratio:1; background:var(--card); border-radius:16px; display:block; text-decoration:none; color:var(--text); border:2px solid transparent; overflow:hidden; transition:transform .15s, border-color .15s; }
@@ -19,38 +19,54 @@ h2 { font-size:19px; margin:22px 0 10px; } h2 span { font-size:13px; color:var(-
 <body><div class="wrap">
 <h1>🎮 連線小遊戲</h1>
 <p class="center muted">開房間 → 朋友掃 QR Code → 一起玩<br>或 🤖 單人跟電腦玩（簡單／普通／困難）</p>
-<h2>🎉 派對 <span>人多最好玩・7 個</span></h2>
+<h2>🎉 派對 <span>人多最好玩・6 個</span></h2>
 <div class="grid">
   <a class="t" href="spy/"><img class="i" src="img/icons/spy.webp" alt="" loading="lazy"><span class="n">誰是臥底</span><span class="d">3～8 人<br>描述詞語、投票抓出拿到不同詞的臥底</span></a>
   <a class="t" href="draw/"><img class="i" src="img/icons/draw.webp" alt="" loading="lazy"><span class="n">你畫我猜</span><span class="d">2～8 人<br>輪流畫圖，其他人搶答</span></a>
-  <a class="t" href="drawtopic/"><img class="i" src="img/icons/draw.webp" alt="" loading="lazy" style="filter:hue-rotate(160deg)"><span class="n">你畫我猜・出題機</span><span class="d">現場白板用<br>選類別出題、計時、分隊記分</span></a>
   <a class="t" href="dice/"><img class="i" src="img/icons/dice.webp" alt="" loading="lazy"><span class="n">吹牛骰子</span><span class="d">2～6 人<br>喊數量或抓吹牛，輸的爆炸</span></a>
   <a class="t" href="guess/"><img class="i" src="img/icons/guess.webp" alt="" loading="lazy"><span class="n">終極密碼</span><span class="d">2～10 人<br>猜中密碼的人爆炸</span></a>
   <a class="t" href="rps/"><img class="i" src="img/icons/rps.webp" alt="" loading="lazy"><span class="n">剪刀石頭布</span><span class="d">2～6 人<br>同時出拳，先拿到目標分數贏</span></a>
   <a class="t" href="dicebig/"><img class="i" src="img/icons/dicebig.webp" alt="" loading="lazy"><span class="n">骰子比大小</span><span class="d">2～8 人<br>擲 3 顆骰子比點數，可重擲一次</span></a>
 </div>
-<h2>⚡ 即時對戰 <span>比手速、比反應・6 個</span></h2>
+<h2>🎈 聚會工具 <span>一支手機就能玩・5 個</span></h2>
+<div class="grid">
+  <a class="t" href="drawtopic/"><img class="i" src="img/icons/draw.webp" alt="" loading="lazy" style="filter:hue-rotate(160deg)"><span class="n">你畫我猜・出題機</span><span class="d">現場白板用<br>選類別出題、計時、分隊記分</span></a>
+  <a class="t" href="charades/"><img class="i" src="img/icons/charades.webp" alt="" loading="lazy"><span class="n">比手畫腳・出題機</span><span class="d">不能說話只能比<br>選類別出題、計時、記分</span></a>
+  <a class="t" href="truthdare/"><img class="i" src="img/icons/truthdare.webp" alt="" loading="lazy"><span class="n">真心話大冒險</span><span class="d">抽卡片<br>可選溫和／普通／刺激</span></a>
+  <a class="t" href="king/"><img class="i" src="img/icons/king.webp" alt="" loading="lazy"><span class="n">國王遊戲</span><span class="d">手機傳一圈看身分<br>國王對號碼下指令</span></a>
+  <a class="t" href="wheel/"><img class="i" src="img/icons/wheel.webp" alt="" loading="lazy"><span class="n">懲罰轉盤</span><span class="d">自訂選項<br>懲罰、誰請客、吃什麼</span></a>
+</div>
+<h2>⚡ 即時對戰 <span>比手速、比反應・10 個</span></h2>
 <div class="grid">
   <a class="t" href="tower/"><img class="i" src="img/icons/tower.webp" alt="" loading="lazy"><span class="n">蓋大樓</span><span class="d">1～8 人<br>看準時機疊樓層，比誰蓋最高</span></a>
+  <a class="t" href="tug/"><img class="i" src="img/icons/tug.webp" alt="" loading="lazy"><span class="n">拔河狂點</span><span class="d">2～8 人<br>瘋狂點把繩子拉過來</span></a>
+  <a class="t" href="whack/"><img class="i" src="img/icons/whack.webp" alt="" loading="lazy"><span class="n">打地鼠對戰</span><span class="d">2～6 人<br>搶打地鼠，小心炸彈</span></a>
+  <a class="t" href="pong/"><img class="i" src="img/icons/pong.webp" alt="" loading="lazy"><span class="n">Pong 乒乓</span><span class="d">2 人<br>經典乒乓，先拿 5 分</span></a>
+  <a class="t" href="bomber/"><img class="i" src="img/icons/bomber.webp" alt="" loading="lazy"><span class="n">炸彈人</span><span class="d">2～4 人<br>放炸彈炸飛對手</span></a>
   <a class="t" href="snake/"><img class="i" src="img/icons/snake.webp" alt="" loading="lazy"><span class="n">貪食蛇對戰</span><span class="d">2～6 人<br>同一個場地即時互撞，活到最後</span></a>
   <a class="t" href="tetris/"><img class="i" src="img/icons/tetris.webp" alt="" loading="lazy"><span class="n">俄羅斯方塊對戰</span><span class="d">2～4 人<br>消行塞垃圾給對手</span></a>
   <a class="t" href="g2048/"><img class="i" src="img/icons/g2048.webp" alt="" loading="lazy"><span class="n">2048 對戰</span><span class="d">2～6 人<br>限時比分數</span></a>
   <a class="t" href="sudoku/"><img class="i" src="img/icons/sudoku.webp" alt="" loading="lazy"><span class="n">數獨對戰</span><span class="d">2～6 人<br>同一題比誰先解完</span></a>
   <a class="t" href="reflex/"><img class="i" src="img/icons/reflex.webp" alt="" loading="lazy"><span class="n">快手反應</span><span class="d">2～8 人<br>畫面變綠色最快按的人得分</span></a>
 </div>
-<h2>🃏 牌類 <span>撲克牌、UNO・6 個</span></h2>
+<h2>🃏 牌類 <span>撲克牌、UNO・10 個</span></h2>
 <div class="grid">
   <a class="t" href="bigtwo/"><img class="i" src="img/icons/bigtwo.webp" alt="" loading="lazy"><span class="n">大老二</span><span class="d">2～4 人<br>最先出完手牌的人贏</span></a>
   <a class="t" href="redpoint/"><img class="i" src="img/icons/redpoint.webp" alt="" loading="lazy"><span class="n">撿紅點</span><span class="d">2～4 人<br>湊 10 吃牌，紅色牌算分</span></a>
+  <a class="t" href="sevens/"><img class="i" src="img/icons/sevens.webp" alt="" loading="lazy"><span class="n">排七</span><span class="d">2～4 人<br>從 7 往兩邊接，罰分最少贏</span></a>
+  <a class="t" href="oldmaid/"><img class="i" src="img/icons/oldmaid.webp" alt="" loading="lazy"><span class="n">抽鬼牌</span><span class="d">2～6 人<br>最後拿到鬼牌的人輸</span></a>
+  <a class="t" href="thirteen/"><img class="i" src="img/icons/thirteen.webp" alt="" loading="lazy"><span class="n">十三支</span><span class="d">2～4 人<br>排三墩比大小</span></a>
+  <a class="t" href="holdem/"><img class="i" src="img/icons/holdem.webp" alt="" loading="lazy"><span class="n">德州撲克</span><span class="d">2～6 人<br>下注、跟注、全下</span></a>
   <a class="t" href="uno/"><img class="i" src="img/icons/uno.webp" alt="" loading="lazy"><span class="n">UNO</span><span class="d">2～6 人<br>顏色或數字對得上就能出</span></a>
   <a class="t" href="slap/"><img class="i" src="img/icons/slap.webp" alt="" loading="lazy"><span class="n">心臟病</span><span class="d">2～6 人<br>翻牌喊數字，對到就搶拍</span></a>
   <a class="t" href="blackjack/"><img class="i" src="img/icons/blackjack.webp" alt="" loading="lazy"><span class="n">21 點</span><span class="d">1～6 人<br>跟莊家比誰接近 21 點</span></a>
   <a class="t" href="memory/"><img class="i" src="img/icons/memory.webp" alt="" loading="lazy"><span class="n">翻牌記憶</span><span class="d">2～4 人<br>翻到一對得分，記性大考驗</span></a>
 </div>
-<h2>♟️ 棋類 <span>棋盤遊戲・9 個</span></h2>
+<h2>♟️ 棋類 <span>棋盤遊戲・10 個</span></h2>
 <div class="grid">
   <a class="t" href="xiangqi/"><img class="i" src="img/icons/xiangqi.webp" alt="" loading="lazy"><span class="n">象棋</span><span class="d">2 人<br>標準象棋，將死對方就贏</span></a>
   <a class="t" href="banqi/"><img class="i" src="img/icons/banqi.webp" alt="" loading="lazy"><span class="n">暗棋</span><span class="d">2 人<br>棋子蓋著翻，大吃小、兵吃帥</span></a>
+  <a class="t" href="go/"><img class="i" src="img/icons/go.webp" alt="" loading="lazy"><span class="n">圍棋 9×9</span><span class="d">2 人<br>小棋盤，提子圍地</span></a>
   <a class="t" href="jungle/"><img class="i" src="img/icons/jungle.webp" alt="" loading="lazy"><span class="n">鬥獸棋</span><span class="d">2 人<br>大吃小、鼠吃象，攻進獸穴就贏</span></a>
   <a class="t" href="ludo/"><img class="i" src="img/icons/ludo.webp" alt="" loading="lazy"><span class="n">飛行棋</span><span class="d">2～4 人<br>擲骰子起飛，撞回對手飛機</span></a>
   <a class="t" href="checkers/"><img class="i" src="img/icons/checkers.webp" alt="" loading="lazy"><span class="n">跳棋</span><span class="d">2～6 人<br>連續跳躍，先全部到對面</span></a>

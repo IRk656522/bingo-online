@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>國王遊戲</title><link rel="icon" href="../img/icons/king.webp">
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script>
+<style>
+.big { text-align:center; padding:26px 10px; border-radius:16px; background:#0f172a; margin:10px 0; }
+.big b { font-size:70px; display:block; color:#facc15; } .big .crown { font-size:90px; }
+.cmd { background:#1e1b4b; border-radius:12px; padding:14px; font-size:20px; font-weight:800; text-align:center; margin:8px 0; line-height:1.5; }
+.list { list-style:none; padding:0; } .list li { background:#0f172a; border-radius:8px; padding:8px 12px; margin:5px 0; display:flex; justify-content:space-between; }
+.row { display:flex; gap:8px; } .row button { margin:0; }
+.lv { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .lv button { margin:0; background:#334155; } .lv button.on { background:var(--accent); }
+</style></head><body><div class="wrap">
+<div class="topnav"><a href="../">← 遊戲選單</a></div>
+<h1 class="gh"><img src="../img/icons/king.webp" alt="" onerror="this.remove()"> 國王遊戲</h1>
+<div class="card" id="setup">
+  <label class="muted">玩家名字（用空白隔開，至少 3 人）</label>
+  <input id="names" placeholder="例如：小明 阿華 美美 大雄">
+  <div class="muted">指令尺度</div>
+  <div class="lv" id="lv"><button data-l="0">😇 溫和</button><button data-l="1" class="on">😏 普通</button><button data-l="2">🔥 刺激</button></div>
+  <button id="go">👑 開始</button>
+  <p class="muted center" style="margin-top:10px">每回合抽出一位<b>國王</b>，其他人拿到秘密號碼。手機依序傳給每個人偷看自己的身分。國王不知道誰是幾號，對號碼下指令，被叫到的號碼要照做！</p>
+</div>
+<div id="peek" class="hidden"><div class="card">
+  <div class="center" style="font-size:20px">把手機交給 <b id="pName" style="color:#facc15;font-size:28px"></b></div>
+  <div class="big" id="pBox"><div class="muted">按住下面的按鈕偷看你的身分</div></div>
+  <button id="hold">👀 按住偷看</button>
+  <button class="secondary" id="pNext">看完了，交給下一位 ➡</button>
+</div></div>
+<div id="kingView" class="hidden"><div class="card">
+  <div class="center" style="font-size:20px">👑 國王是 <b id="kName" style="color:#facc15;font-size:28px"></b></div>
+  <div class="muted center">國王請下指令（或用下面的隨機指令）：</div>
+  <div class="cmd" id="cmd"></div>
+  <div class="row"><button class="secondary" id="rCmd">🎲 換一個指令</button><button id="reveal">📢 公布號碼</button></div>
+  <ul class="list hidden" id="nums"></ul>
+  <button id="again">👑 下一回合</button>
+  <button class="secondary" id="back">⚙ 設定</button>
+</div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id); let names=[], lv=1, roles=[], step=0;
+$('lv').querySelectorAll('button').forEach(b=>b.onclick=()=>{ lv=+b.dataset.l; $('lv').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); });
+const T=[
+ ['{a} 號學一種動物叫','{a} 號跟 {b} 號猜拳，輸的做 5 個深蹲','{a} 號說一個冷笑話','{a} 號誇獎 {b} 號三句','{a} 號唱一首歌的副歌','{a} 號用三個字形容國王','{a} 號和 {b} 號背對背站 10 秒','{a} 號模仿一位老師'],
+ ['{a} 號和 {b} 號手牽手直到下一回合','{a} 號幫 {b} 號按摩肩膀 10 秒','{a} 號用撒嬌的語氣叫 {b} 號「哥哥／姐姐」','{a} 號和 {b} 號對看 10 秒不能笑','{a} 號背 {b} 號走一小段（做不到就換深蹲）','{a} 號講自己最糗的事','{a} 號和 {b} 號合唱一首歌','{a} 號回答國王一個真心話問題'],
+ ['{a} 號和 {b} 號互餵一口食物','{a} 號打電話給一位朋友說「我好想你」','{a} 號讓 {b} 號在臉上用手指畫一個圖案','{a} 號和 {b} 號自拍一張超醜的合照','{a} 號用最誇張的方式向 {b} 號告白（演的）','{a} 號讓 {b} 號看手機相簿最近 3 張照片','{a} 號用 {b} 號的手機發一則正常的限時動態','{a} 號表演一段 15 秒的舞蹈給大家看']];
+function deal(){ const n=names.length, nums=[...Array(n-1).keys()].map(i=>i+1).sort(()=>Math.random()-.5), k=Math.floor(Math.random()*n); roles=names.map((nm,i)=>i===k?'王':nums.pop()); step=0; showPeek(); }
+function showPeek(){ $('kingView').classList.add('hidden'); $('peek').classList.remove('hidden'); $('pName').textContent=names[step]; $('pBox').innerHTML='<div class="muted">按住下面的按鈕偷看你的身分</div>'; $('pNext').textContent = step<names.length-1 ? '看完了，交給下一位 ➡' : '大家都看完了 👑'; }
+const reveal=on=>{ const r=roles[step]; $('pBox').innerHTML= on ? (r==='王'?'<div class="crown">👑</div><b>你是國王！</b>':`<div class="muted">你的號碼</div><b>${r}</b>`) : '<div class="muted">按住下面的按鈕偷看你的身分</div>'; };
+['pointerdown'].forEach(t=>$('hold').addEventListener(t,e=>{ e.preventDefault(); reveal(true); }));
+['pointerup','pointerleave','pointercancel'].forEach(t=>$('hold').addEventListener(t,()=>reveal(false)));
+$('pNext').onclick=()=>{ step++; if(step<names.length) showPeek(); else showKing(); };
+function cmd(){ const n=names.length-1, a=1+Math.floor(Math.random()*n); let b=1+Math.floor(Math.random()*n); if(n>1) while(b===a) b=1+Math.floor(Math.random()*n); const t=T[lv][Math.floor(Math.random()*T[lv].length)]; $('cmd').textContent=t.replace('{a}',a).replace('{b}',n>1?b:a); }
+function showKing(){ $('peek').classList.add('hidden'); $('kingView').classList.remove('hidden'); $('kName').textContent=names[roles.indexOf('王')]; $('nums').classList.add('hidden'); cmd(); }
+$('rCmd').onclick=cmd;
+$('reveal').onclick=()=>{ $('nums').innerHTML=names.map((nm,i)=>`<li><span>${nm}</span><b>${roles[i]==='王'?'👑 國王':roles[i]+' 號'}</b></li>`).join(''); $('nums').classList.remove('hidden'); };
+$('again').onclick=deal;
+$('go').onclick=()=>{ names=$('names').value.split(/[\s,，、]+/).filter(Boolean); if(names.length<3){ alert('至少要 3 位玩家'); return; } $('setup').classList.add('hidden'); deal(); };
+$('back').onclick=()=>{ $('kingView').classList.add('hidden'); $('peek').classList.add('hidden'); $('setup').classList.remove('hidden'); };
+</script></body></html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script><script src="../common/common.js?v=24"></script>
+<style>
+.gb { position:relative; width:min(100%,440px); aspect-ratio:1; margin:0 auto; background:#d8a657; border-radius:8px; }
+.gb svg { position:absolute; inset:0; width:100%; height:100%; }
+.gb .pt { position:absolute; width:10.4%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; cursor:pointer; }
+.gb .st { position:absolute; width:10%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; box-shadow:1px 2px 3px rgba(0,0,0,.5); pointer-events:none; }
+.gb .b { background:radial-gradient(circle at 35% 30%,#555,#000 70%); } .gb .w { background:radial-gradient(circle at 35% 30%,#fff,#cfcfcf 75%); }
+.gb .last::after { content:''; position:absolute; inset:36%; border-radius:50%; background:#ef4444; }
+.gb .ter { position:absolute; width:3.6%; aspect-ratio:1; transform:translate(-50%,-50%); }
+.acts { display:flex; gap:8px; margin-top:10px; } .acts button { margin:0; }
+.info { text-align:center; color:var(--muted); min-height:20px; margin-top:6px; font-size:14px; }
+</style></head><body><script>
+const N=9, KOMI=6.5;
+const nb=i=>{ const r=Math.floor(i/N), c=i%N, o=[]; if(r) o.push(i-N); if(r<N-1) o.push(i+N); if(c) o.push(i-1); if(c<N-1) o.push(i+1); return o; };
+function group(b,i){ const col=b[i], g=[i], seen=new Set([i]); let libs=new Set(); for(let k=0;k<g.length;k++) for(const j of nb(g[k])){ if(b[j]===0) libs.add(j); else if(b[j]===col && !seen.has(j)){ seen.add(j); g.push(j); } } return {g, libs}; }
+// 下一手：回傳新盤面與提子數；不合法回傳 null
+function play(b, i, col, ko){ if(b[i]!==0 || i===ko) return null; const n=b.slice(); n[i]=col; let cap=0, capAt=-1; const opp=3-col;
+  for(const j of nb(i)) if(n[j]===opp){ const G=group(n,j); if(!G.libs.size){ G.g.forEach(k=>n[k]=0); cap+=G.g.length; capAt=G.g.length===1?G.g[0]:-1; } }
+  if(!group(n,i).libs.size) return null; // 自殺
+  const own=group(n,i); return {b:n, cap, ko: cap===1 && own.g.length===1 && own.libs.size===1 ? capAt : -1}; }
+function score(b){ // 中國規則：子＋圍住的空
+  let s=[0,0,0]; const seen=new Set();
+  for(let i=0;i<N*N;i++){ if(b[i]) s[b[i]]++; else if(!seen.has(i)){ const q=[i], area=[i]; seen.add(i); const border=new Set();
+      while(q.length){ const k=q.pop(); for(const j of nb(k)){ if(b[j]===0 && !seen.has(j)){ seen.add(j); q.push(j); area.push(j); } else if(b[j]) border.add(b[j]); } }
+      if(border.size===1){ s[[...border][0]]+=area.length; } } }
+  return {b:s[1], w:s[2]+KOMI}; }
+const isEye=(b,i,col)=> nb(i).every(j=>b[j]===col);
+startApp({ id:'go', title:'圍棋 9×9', icon:'⚫', minPlayers:2, maxPlayers:2,
+  rule:'9×9 小棋盤，黑棋先下，輪流把棋子下在交叉點上。把對方棋子<b>四周的氣（相鄰空點）全部堵住</b>就能提走。不能下在沒有氣的地方（自殺），也不能馬上提回剛被提的那一子（打劫）。兩人<b>連續各「虛手」一次</b>就結束，用中國規則數子：自己的棋子＋圍住的空點，白棋另加 6.5 目，多的人贏。（結束前請把死子提掉）',
+  init(players, _, s){ const f=players[s.turn].id, o=players[1-s.turn].id; return { board:Array(N*N).fill(0), col:{[f]:1,[o]:2}, ko:-1, passes:0, last:-1, caps:{1:0,2:0}, moves:0, msg:'' }; },
+  action(s, pid, a){ if(s.players[s.turn].id!==pid) return; const col=s.col[pid];
+    if(a.t==='pass'){ s.passes++; s.ko=-1; s.last=-1; s.msg=`${s.players[s.turn].name} 虛手`; s.moves++;
+      if(s.passes>=2){ const sc=score(s.board); s.final=sc; s.phase='ended'; const bid=Object.keys(s.col).find(k=>s.col[k]===1), wid=Object.keys(s.col).find(k=>s.col[k]===2); s.winners=[sc.b>sc.w?bid:wid]; s.note=`黑 ${sc.b} : 白 ${sc.w}（含貼目 6.5）`; return; }
+      s.turn=1-s.turn; return; }
+    const r=play(s.board, a.i, col, s.ko); if(!r) return; s.board=r.b; s.ko=r.ko; s.caps[col]+=r.cap; s.passes=0; s.last=a.i; s.moves++; s.msg=r.cap?`提了 ${r.cap} 子！`:'';
+    if(s.moves>200){ const sc=score(s.board); s.phase='ended'; const bid=Object.keys(s.col).find(k=>s.col[k]===1), wid=Object.keys(s.col).find(k=>s.col[k]===2); s.winners=[sc.b>sc.w?bid:wid]; s.note=`手數到上限・黑 ${sc.b} : 白 ${sc.w}`; return; }
+    s.turn=1-s.turn; },
+  ai(s, me, lv){ const col=s.col[me], b=s.board, moves=[]; for(let i=0;i<N*N;i++){ if(b[i]===0 && !isEye(b,i,col)){ const r=play(b,i,col,s.ko); if(r) moves.push({i,r}); } }
+    if(!moves.length || (s.passes===1 && (() => { const sc=score(b); return (col===1?sc.b>sc.w:sc.w>sc.b); })())) return {t:'pass'};
+    const rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(lv===0){ const c=moves.filter(m=>m.r.cap); return {i:(c.length&&Math.random()<.6?rnd(c):rnd(moves)).i}; }
+    const opp=3-col;
+    const heur=m=>{ let v=m.r.cap*12; const own=group(m.r.b,m.i); v+= Math.min(own.libs.size,4)*1.5; if(own.libs.size===1) v-=20;
+      for(const j of nb(m.i)) if(m.r.b[j]===opp){ const G=group(m.r.b,j); if(G.libs.size===1) v+=6; }
+      for(const j of nb(m.i)) if(b[j]===col){ const G=group(b,j); if(G.libs.size===1) v+=10; } // 救被叫吃的子
+      const r=Math.floor(m.i/N), c=m.i%N, edge=Math.min(r,c,N-1-r,N-1-c); v+= edge===0?-3: edge===1?0.5: edge===2?2:1.5; return v+Math.random()*2; };
+    if(lv===1) return {i:moves.sort((x,y)=>heur(y)-heur(x))[0].i};
+    // 困難：前幾名候選各跑隨機對局，選勝率最高
+    const cand=moves.sort((x,y)=>heur(y)-heur(x)).slice(0,10), sims=55;
+    const playout=(bb, turn)=>{ let b2=bb.slice(), t=turn, pass=0, ko=-1; for(let k=0;k<110 && pass<2;k++){ const opts=[]; for(let i=0;i<N*N;i++) if(b2[i]===0 && !isEye(b2,i,t)) opts.push(i);
+        let moved=false; while(opts.length){ const x=opts.splice(Math.floor(Math.random()*opts.length),1)[0]; const r=play(b2,x,t,ko); if(r){ b2=r.b; ko=r.ko; moved=true; break; } }
+        pass= moved?0:pass+1; t=3-t; } const sc=score(b2); return col===1 ? sc.b>sc.w : sc.w>sc.b; };
+    let best=cand[0], bw=-1; for(const m of cand){ let w=0; for(let k=0;k<sims;k++) if(playout(m.r.b, opp)) w++; if(w>bw){ bw=w; best=m; } }
+    return {i:best.i}; },
+  tag:(s,p)=> s.col ? (s.col[p.id]===1?'⚫ 黑':'⚪ 白')+'・提 '+s.caps[s.col[p.id]] : '',
+  render({state:s, myId, myTurn, send, area}){
+    const X=i=>((i%N)+0.5)/N*100, Y=i=>(Math.floor(i/N)+0.5)/N*100;
+    let lines=''; for(let k=0;k<N;k++){ const p=(k+0.5)/N*100; lines+=`<line x1="${100/N/2}" y1="${p}" x2="${100-100/N/2}" y2="${p}"/><line x1="${p}" y1="${100/N/2}" x2="${p}" y2="${100-100/N/2}"/>`; }
+    for(const i of [20,24,40,56,60]) lines+=`<circle cx="${X(i)}" cy="${Y(i)}" r="0.9" fill="#5c3d16"/>`;
+    let h=`<div class="gb"><svg viewBox="0 0 100 100"><g stroke="#5c3d16" stroke-width=".35">${lines}</g></svg>`;
+    s.board.forEach((v,i)=>{ if(v) h+=`<div class="st ${v===1?'b':'w'} ${i===s.last?'last':''}" style="left:${X(i)}%;top:${Y(i)}%"></div>`; else if(myTurn && s.phase==='playing') h+=`<div class="pt" data-i="${i}" style="left:${X(i)}%;top:${Y(i)}%"></div>`; });
+    h+='</div>'; area.innerHTML=h+`<div class="info">${esc(s.msg||'')}${s.passes===1?'　（對方虛手了，再虛手就結束）':''}</div>`+(s.phase==='playing'?`<div class="acts"><button class="secondary" id="ps" ${myTurn?'':'disabled'}>🤚 虛手（不下）</button></div>`:'');
+    area.querySelectorAll('.pt').forEach(e=>e.onclick=()=>send({i:+e.dataset.i}));
+    area.querySelector('#ps')?.addEventListener('click',()=>send({t:'pass'}));
+    if(s.phase==='playing') return myTurn ? `👉 輪到你（${s.col[myId]===1?'⚫ 黑':'⚪ 白'}）` : null;
+  }
+});
+</script></body></html>

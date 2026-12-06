@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script><script src="../common/common.js?v=24"></script>
+<style>
+.rope { position:relative; height:70px; background:linear-gradient(90deg,#1d4ed8 0 50%,#b91c1c 50% 100%); border-radius:12px; margin:10px 0; overflow:hidden; }
+.rope .line { position:absolute; left:0; right:0; top:33px; height:5px; background:#fde68a; }
+.rope .knot { position:absolute; top:12px; width:46px; height:46px; margin-left:-23px; font-size:38px; text-align:center; transition:left .1s linear; }
+.rope .goalL, .rope .goalR { position:absolute; top:0; bottom:0; width:4px; background:#fff; opacity:.6; } .goalL { left:10%; } .goalR { right:10%; }
+.teams { display:flex; justify-content:space-between; font-size:14px; } .teams b { font-size:18px; }
+.tap { height:min(42vh,300px); border-radius:18px; display:flex; align-items:center; justify-content:center; flex-direction:column; font-size:min(10vw,46px); font-weight:900; user-select:none; touch-action:manipulation; cursor:pointer; color:#fff; }
+.tap small { font-size:16px; font-weight:400; opacity:.9; } .tap:active { filter:brightness(1.3); transform:scale(.98); }
+.tap.A { background:#1d4ed8; } .tap.B { background:#b91c1c; }
+.split { display:grid; gap:8px; } .split .tap { height:min(30vh,220px); font-size:30px; } .split .flip { transform:rotate(180deg); }
+.cnt { text-align:center; font-size:60px; font-weight:900; }
+</style></head><body><script>
+startApp({ id:'tug', title:'拔河狂點', icon:'🪢', minPlayers:2, maxPlayers:8, maxBots:5,
+  rule:'大家分成<b>藍隊</b>和<b>紅隊</b>，倒數結束後<b>瘋狂點自己的按鈕</b>把繩子拉向自己這邊！繩結被拉過白線的隊伍獲勝；30 秒到了就看繩子偏向哪一邊。人數不一樣時，人少的隊每點一下拉得比較多。<br>📱 一支手機兩個人玩：選「同一支手機多人玩」，畫面會分成上下兩半，面對面點！',
+  localTurn:()=>null,
+  init(players){ const team={}; players.forEach((p,i)=>team[p.id]=i%2?'B':'A'); const n={A:0,B:0}; Object.values(team).forEach(t=>n[t]++);
+    return { team, n, pos:0, taps:Object.fromEntries(players.map(p=>[p.id,0])), stage:'count', gid:Math.random(), moves:0 }; },
+  start(s, ctx){ const g=s.gid; s.endsAt=Date.now()+3000+30000;
+    ctx.later(3000, st=>{ if(st.gid===g) st.stage='run'; });
+    ctx.later(33000, st=>{ if(st.gid!==g) return; this._end(st, st.pos<0?'A':st.pos>0?'B':null, '時間到！'); }); },
+  _end(s, w, why){ s.phase='ended'; s.note=why; if(!w){ s.draw=true; s.winners=[]; } else s.winners=Object.keys(s.team).filter(k=>s.team[k]===w); },
+  action(s, pid, a){ if(a.t!=='tap' || s.stage!=='run') return; const t=s.team[pid], k=Math.max(1,Math.min(15,+a.k||1));
+    s.taps[pid]+=k; s.pos += (t==='A'?-1:1) * k * 1.6 / s.n[t]; s.moves++;
+    if(s.pos<=-80) this._end(s,'A','藍隊把繩子拉過來了！'); else if(s.pos>=80) this._end(s,'B','紅隊把繩子拉過來了！'); },
+  react(s, me, lv){ if(s.stage!=='run') return null; const rate=[4.5,6.5,8.5][lv]*(0.8+Math.random()*0.4); return {delay:250, a:{t:'tap', k:Math.max(1,Math.round(rate*0.25))}}; },
+  tag:(s,p)=> s.team ? (s.team[p.id]==='A'?'🔵 藍':'🔴 紅')+'・'+s.taps[p.id]+' 下' : '',
+  render({state:s, myId, send, area, nameOf, locals, sendAs}){
+    const mine = locals && locals.length ? locals : [myId];
+    if(area._gid!==s.gid){ area._gid=s.gid; area._pend={}; clearInterval(area._fl);
+      area._fl=setInterval(()=>{ for(const [pid,k] of Object.entries(area._pend)){ if(k>0){ area._pend[pid]=0; area._sendAs(pid,{t:'tap', k}); } } },120);
+      const split=mine.length>=2;
+      const btn=(pid,cls)=>`<div class="tap ${s.team[pid]} ${cls||''}" data-p="${pid}">${s.team[pid]==='A'?'🔵':'🔴'} 拉！<small>${esc(nameOf(pid))}</small></div>`;
+      area.innerHTML=`<div class="teams"><span>🔵 藍隊 <b>${Object.keys(s.team).filter(k=>s.team[k]==='A').map(nameOf).map(esc).join('、')}</b></span><span>🔴 紅隊 <b>${Object.keys(s.team).filter(k=>s.team[k]==='B').map(nameOf).map(esc).join('、')}</b></span></div>
+        <div class="rope"><div class="line"></div><div class="goalL"></div><div class="goalR"></div><div class="knot" id="knot">🎀</div></div><div class="cnt" id="cnt"></div>
+        <div class="${split?'split':''}" style="${split?`grid-template-columns:repeat(${mine.length>2?2:1},1fr)`:''}">${mine.map((pid,i)=>btn(pid, split&&mine.length===2&&i===0?'flip':'')).join('')}</div>`;
+      area.querySelectorAll('.tap').forEach(b=>b.addEventListener('pointerdown',e=>{ e.preventDefault(); if(area._s.stage!=='run'||area._s.phase!=='playing') return; const p=b.dataset.p; area._pend[p]=(area._pend[p]||0)+1; }));
+    }
+    area._s=s; area._sendAs=sendAs;
+    area.querySelector('#knot').style.left=(50+s.pos/80*40)+'%';
+    const left=Math.ceil((s.endsAt-Date.now())/1000);
+    area.querySelector('#cnt').textContent= s.phase!=='playing' ? '' : s.stage==='count' ? Math.max(1,left-30) : '⏱ '+Math.max(0,left);
+    if(s.phase!=='playing'){ clearInterval(area._fl); return; }
+    clearTimeout(area._rt); area._rt=setTimeout(()=>area._s===s&&this.render(arguments[0]),500);
+    return s.stage==='count' ? '準備…' : '💪 瘋狂點！';
+  }
+});
+</script></body></html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script><script src="../common/common.js?v=24"></script>
+<style>
+.pc { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:42px; height:60px; background:#fff; color:#111; border-radius:7px; font-weight:800; font-size:16px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
+.pc.red { color:#dc2626; } .pc.back { background:repeating-linear-gradient(45deg,#4338ca,#4338ca 5px,#6366f1 5px,#6366f1 10px); } .pc.dim { opacity:.35; } .pc.can { box-shadow:0 0 0 3px #facc15; cursor:pointer; } .pc.sel { transform:translateY(-8px); box-shadow:0 0 0 3px var(--accent); }
+.hand { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:8px; }
+.info { text-align:center; color:var(--muted); min-height:22px; margin:8px 0; font-size:14px; }
+.board { background:#14532d; border-radius:14px; padding:10px; text-align:center; } .board .hand { margin:4px 0; min-height:62px; }
+.pot { font-size:20px; font-weight:900; color:#facc15; }
+.seats { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; margin:8px 0; }
+.seat { background:#0f172a; border-radius:10px; padding:6px 8px; font-size:13px; } .seat.now { outline:2px solid #facc15; } .seat.fold { opacity:.45; } .seat.me { box-shadow:0 0 0 2px var(--accent) inset; }
+.seat .hand .pc { width:30px; height:42px; font-size:12px; } .seat b { font-size:15px; }
+.acts { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; } .acts button { margin:0; }
+.raise { display:flex; align-items:center; gap:6px; margin-top:6px; } .raise input { margin:0; } .raise span { min-width:70px; text-align:right; font-weight:800; }
+.mine { text-align:center; margin-top:8px; } .mine .hand { justify-content:center; }
+.log { text-align:center; color:var(--muted); font-size:13px; min-height:18px; margin-top:6px; }
+</style></head><body><script>
+// 牌 0~51：點數 c%13（0=2 … 12=A），花色 Math.floor(c/13)
+const PR=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], PS=['♠','♥','♦','♣'];
+const pr=c=>c%13, ps=c=>Math.floor(c/13);
+const pcard=(c,cls='')=>`<div class="pc ${ps(c)===1||ps(c)===2?'red':''} ${cls}" data-c="${c}"><span>${PR[pr(c)]}</span><span>${PS[ps(c)]}</span></div>`;
+const CAT=['高牌','一對','兩對','三條','順子','同花','葫蘆','鐵支','同花順'];
+// 評分：分類*16^5 + 踢腳；3 張或 5 張都可
+function evalHand(cs){ const rs=cs.map(pr).sort((a,b)=>b-a), cnt={}; rs.forEach(r=>cnt[r]=(cnt[r]||0)+1);
+  const groups=Object.entries(cnt).map(([r,n])=>[+r,n]).sort((a,b)=>b[1]-a[1]||b[0]-a[0]), n=cs.length;
+  const flush=n===5 && cs.every(c=>ps(c)===ps(cs[0]));
+  let straightHi=-1; if(n===5 && groups.length===5){ if(rs[0]-rs[4]===4) straightHi=rs[0]; else if(rs.join()==='12,3,2,1,0') straightHi=3; }
+  let cat; if(straightHi>=0&&flush) cat=8; else if(groups[0][1]===4) cat=7; else if(groups[0][1]===3&&groups[1]&&groups[1][1]===2) cat=6; else if(flush) cat=5; else if(straightHi>=0) cat=4;
+  else if(groups[0][1]===3) cat=3; else if(groups[0][1]===2&&groups[1]&&groups[1][1]===2) cat=2; else if(groups[0][1]===2) cat=1; else cat=0;
+  const kick = straightHi>=0 ? [straightHi] : groups.map(g=>g[0]); let v=cat; for(let i=0;i<5;i++) v=v*16+(kick[i]??0); return v; }
+const catOf=v=>Math.floor(v/Math.pow(16,5));
+function best5(cs){ let best=-1, bc=null; const n=cs.length; for(let a=0;a<n;a++) for(let b=a+1;b<n;b++) for(let c=b+1;c<n;c++) for(let d=c+1;d<n;d++) for(let e=d+1;e<n;e++){ const h=[cs[a],cs[b],cs[c],cs[d],cs[e]], v=evalHand(h); if(v>best){ best=v; bc=h; } } return {v:best, cards:bc}; }
+
+const SB=10, BB=20;
+startApp({ id:'holdem', title:'德州撲克', icon:'♠️', minPlayers:2, maxPlayers:6, maxBots:5, defBots:3, privacy:true,
+  rule:'每人 1000 籌碼。每手牌發 2 張自己的底牌，桌上會陸續翻開 5 張公牌（翻牌 3 張、轉牌 1 張、河牌 1 張），每一輪都可以<b>過牌、跟注、加注或棄牌</b>。最後用「底牌＋公牌」任選 5 張組最大的牌型（高牌 < 一對 < 兩對 < 三條 < 順子 < 同花 < 葫蘆 < 鐵支 < 同花順），最大的人贏走底池。籌碼輸光就出局；打完設定的手數，籌碼最多的人獲勝！',
+  settingsHtml:'<label class="muted">手數上限</label><select id="hSel"><option value="10">10 手</option><option value="20" selected>20 手</option><option value="40">40 手</option></select>',
+  readSettings:()=>({h:+document.getElementById('hSel').value}),
+  init(players, set){ const st={ players, chips:Object.fromEntries(players.map(p=>[p.id,1000])), hands:0, maxHands:set.h, dealer:Math.floor(Math.random()*players.length), moves:0 }; this._newHand(st, players); return st; },
+  _alive(s){ return s.players ? s.players.filter(p=>s.chips[p.id]>0).map(p=>p.id) : []; },
+  _newHand(s, players){ players=players||s.players; const ids=players.filter(p=>s.chips[p.id]>0).map(p=>p.id), n=players.length;
+    s.hands++; const d=[...Array(52).keys()].sort(()=>Math.random()-.5); s._deck=d; s._priv={}; s.board=[]; s.bet={}; s.contrib={}; s.folded={}; s.allin={}; s.acted={}; s.street=0; s.result=null; s.log='';
+    players.forEach(p=>{ s.bet[p.id]=0; s.contrib[p.id]=0; s.folded[p.id]=s.chips[p.id]<=0; s.allin[p.id]=false; if(s.chips[p.id]>0) s._priv[p.id]={hole:[d.pop(),d.pop()]}; });
+    const seat=i=>players[(i+n)%n].id, nextLive=i=>{ for(let k=1;k<=n;k++){ const id=seat(i+k); if(s.chips[id]>0) return (i+k)%n; } return i; };
+    s.dealer=nextLive(s.dealer); const sbI = ids.length===2 ? s.dealer : nextLive(s.dealer), bbI=nextLive(sbI);
+    this._put(s, seat(sbI), SB); this._put(s, seat(bbI), BB); s.cur=BB; s.minRaise=BB; s.turn=nextLive(bbI); s.lastAgg=seat(bbI); s.acted={};
+    s.log=`第 ${s.hands} 手・小盲 ${players[sbI].name}、大盲 ${players[bbI].name}`; this._skip(s); },
+  _put(s, id, amt){ const a=Math.min(amt, s.chips[id]); s.chips[id]-=a; s.bet[id]+=a; s.contrib[id]+=a; if(s.chips[id]===0) s.allin[id]=true; return a; },
+  _live(s){ return s.players.filter(p=>!s.folded[p.id]).map(p=>p.id); },
+  _canAct(s,id){ return !s.folded[id] && !s.allin[id]; },
+  _skip(s){ // 找下一個要行動的人；這一輪結束就發下一條街
+    const n=s.players.length, live=this._live(s);
+    if(live.length===1) return this._award(s);
+    const need=s.players.filter(p=>this._canAct(s,p.id) && (!s.acted[p.id] || s.bet[p.id]<s.cur));
+    if(!need.length || (s.players.filter(p=>this._canAct(s,p.id)).length<=1 && s.players.every(p=>!this._canAct(s,p.id) || s.bet[p.id]>=s.cur))) return this._nextStreet(s);
+    for(let k=0;k<n;k++){ const i=(s.turn+k)%n, id=s.players[i].id; if(this._canAct(s,id) && (!s.acted[id] || s.bet[id]<s.cur)){ s.turn=i; return; } } },
+  _nextStreet(s){ s.players.forEach(p=>s.bet[p.id]=0); s.cur=0; s.minRaise=BB; s.acted={}; s.street++;
+    if(s.street===1) s.board.push(s._deck.pop(),s._deck.pop(),s._deck.pop()); else if(s.street<=3) s.board.push(s._deck.pop()); else return this._showdown(s);
+    const n=s.players.length; s.turn=(s.dealer+1)%n;
+    if(s.players.filter(p=>this._canAct(s,p.id)).length<=1) return this._nextStreet(s); // 大家都全下：直接發完
+    this._skip(s); },
+  _award(s){ const w=this._live(s)[0]; const pot=Object.values(s.contrib).reduce((a,b)=>a+b,0); s.chips[w]+=pot; s.result={win:{[w]:pot}, show:false}; s.log=`${s.players.find(p=>p.id===w).name} 贏得底池 ${pot}（其他人棄牌）`; this._end(s); },
+  _showdown(s){ const live=this._live(s), val={}; live.forEach(id=>val[id]=best5([...s._priv[id].hole,...s.board]));
+    const levels=[...new Set(s.players.map(p=>s.contrib[p.id]).filter(x=>x>0))].sort((a,b)=>a-b); let prev=0; const win={};
+    for(const L of levels){ const pot=s.players.reduce((a,p)=>a+Math.max(0,Math.min(s.contrib[p.id],L)-prev),0); const elig=live.filter(id=>s.contrib[id]>=L);
+      if(elig.length){ const m=Math.max(...elig.map(id=>val[id].v)), ws=elig.filter(id=>val[id].v===m); ws.forEach((id,i)=>{ const share=Math.floor(pot/ws.length)+(i===0?pot%ws.length:0); s.chips[id]+=share; win[id]=(win[id]||0)+share; }); }
+      prev=L; }
+    s.result={win, show:true, hole:Object.fromEntries(live.map(id=>[id,s._priv[id].hole])), cat:Object.fromEntries(live.map(id=>[id,CAT[catOf(val[id].v)]]))};
+    s.log='攤牌！'+Object.entries(win).map(([id,v])=>`${s.players.find(p=>p.id===id).name} 用${s.result.cat[id]}贏 ${v}`).join('、'); this._end(s); },
+  _end(s){ s.street=9; s.needNext=true; },
+  action(s, pid, a, ctx){
+    if(a.t==='next' && s.needNext && !s._nextQ){ s._nextQ=true; const h=s.hands; ctx.later(10, st=>{ if(st.hands!==h) return; st._nextQ=false; st.needNext=false;
+        const alive=this._alive(st); if(alive.length<=1 || st.hands>=st.maxHands){ const m=Math.max(...Object.values(st.chips)); st.phase='ended'; st.winners=Object.keys(st.chips).filter(k=>st.chips[k]===m); st.note=alive.length<=1?'贏光所有籌碼！':`打完 ${st.maxHands} 手，籌碼最多獲勝`; return; }
+        this._newHand(st); }); return; }
+    if(s.street>3 || s.players[s.turn].id!==pid || !this._canAct(s,pid)) return; const nm=s.players[s.turn].name, toCall=s.cur-s.bet[pid];
+    if(a.t==='fold'){ s.folded[pid]=true; s.log=`${nm} 棄牌`; }
+    else if(a.t==='call'){ if(toCall<=0){ s.log=`${nm} 過牌`; } else { const x=this._put(s,pid,toCall); s.log=`${nm} 跟注 ${x}`; } }
+    else if(a.t==='raise' && s.bet[pid]+s.chips[pid]<=s.cur){ const x=this._put(s,pid,toCall); s.log=`${nm} 全下跟注 ${x}`; }  // 籌碼不夠加注就變成全下跟注
+    else if(a.t==='raise'){ const to=Math.round(+a.to), max=s.bet[pid]+s.chips[pid]; let target=Math.min(max, Math.max(to, s.cur+s.minRaise)); if(target<=s.cur) target=max; if(target<=s.cur) return;
+      const inc=target-s.cur; this._put(s,pid,target-s.bet[pid]); if(inc>=s.minRaise) s.minRaise=inc; s.cur=Math.max(s.cur,s.bet[pid]); s.acted={}; s.log= s.chips[pid]===0 ? `${nm} 全下 ${s.bet[pid]}！` : `${nm} 加注到 ${s.bet[pid]}`; }
+    else return;
+    s.acted[pid]=true; s.moves++; s.turn=(s.turn+1)%s.players.length; this._skip(s); },
+  ai(s, me, lv){ if(s.needNext) return s.players.find(p=>!p.bot) ? null : {t:'next'};
+    if(s.street>3) return null; const hole=s._priv[me].hole, toCall=s.cur-s.bet[me], pot=Object.values(s.contrib).reduce((a,b)=>a+b,0), opp=this._live(s).length-1;
+    // 勝率：困難用較多次模擬
+    const sims=[0,60,180][lv]; let eq;
+    if(!sims){ const r=hole.map(pr); eq=(Math.max(...r)/12)*0.5+(r[0]===r[1]?0.3:0)+Math.random()*0.3; }
+    else { const known=new Set([...hole,...s.board]), rest=[...Array(52).keys()].filter(c=>!known.has(c)); let win=0;
+      for(let k=0;k<sims;k++){ const d=rest.slice().sort(()=>Math.random()-.5); let i=0; const bd=[...s.board]; while(bd.length<5) bd.push(d[i++]);
+        const my=best5([...hole,...bd]).v; let beat=true; for(let o=0;o<opp;o++){ const ov=best5([d[i++],d[i++],...bd]).v; if(ov>my){ beat=false; break; } } if(beat) win++; } eq=win/sims; }
+    const odds=toCall/(pot+toCall||1), bluff=Math.random()<[0.05,0.06,0.08][lv];
+    if(eq>[0.75,0.62,0.58][lv]-(opp<=1?0.08:0) || bluff){ const size=Math.round((pot*(lv===2?0.6+Math.random()*0.5:0.5))/10)*10; return {t:'raise', to:s.cur+Math.max(s.minRaise,size)}; }
+    if(toCall<=0) return {t:'call'};
+    if(eq>=odds+[0.05,0.02,0] || (lv===0&&Math.random()<0.4)) return {t:'call'};
+    return {t:'fold'}; },
+  botDelay:()=>700+Math.random()*700,
+  tag:(s,p)=> s.chips ? `💰 ${s.chips[p.id]}${s.chips[p.id]<=0&&!s.contrib?.[p.id]?'・出局':''}` : '',
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    const pot=Object.values(s.contrib).reduce((a,b)=>a+b,0), toCall=s.cur-(s.bet[myId]||0), can=myTurn && s.street<=3 && !s.folded[myId] && !s.allin[myId];
+    const minTo=Math.min((s.bet[myId]||0)+(s.chips[myId]||0), s.cur+s.minRaise), maxTo=(s.bet[myId]||0)+(s.chips[myId]||0);
+    if(area._h!==s.hands+':'+s.street+':'+s.cur){ area._h=s.hands+':'+s.street+':'+s.cur; area._to=minTo; }
+    const R=s.result;
+    area.innerHTML=`<div class="board"><div class="pot">底池 ${pot}</div><div class="hand">${s.board.map(c=>pcard(c)).join('')}${Array.from({length:5-s.board.length},()=>'<div class="pc back"></div>').join('')}</div><div class="log">${esc(s.log||'')}</div></div>
+      <div class="seats">${s.players.map((p,i)=>`<div class="seat ${i===s.turn&&s.street<=3?'now':''} ${s.folded[p.id]?'fold':''} ${p.id===myId?'me':''}"><div>${i===s.dealer?'🔘 ':''}${esc(p.name)}</div><b>💰 ${s.chips[p.id]}</b>${s.bet[p.id]?`　下注 ${s.bet[p.id]}`:''}${s.allin[p.id]?' 全下':''}${s.folded[p.id]&&s.chips[p.id]+s.contrib[p.id]>0?' 棄牌':''}
+        ${R&&R.show&&R.hole[p.id]?`<div class="hand">${R.hole[p.id].map(c=>pcard(c)).join('')}</div><div>${R.cat[p.id]}${R.win[p.id]?` 🏆+${R.win[p.id]}`:''}</div>`:R&&R.win[p.id]?`<div>🏆 +${R.win[p.id]}</div>`:''}</div>`).join('')}</div>
+      <div class="mine">${mine?.hole?`<div class="muted">我的底牌</div><div class="hand">${mine.hole.map(c=>pcard(c)).join('')}</div>`:''}</div>
+      ${can?`<div class="acts"><button class="secondary" id="fold">棄牌</button><button id="call">${toCall>0?'跟注 '+Math.min(toCall,s.chips[myId]):'過牌'}</button><button id="raise" style="background:#b91c1c">${s.cur>0?'加注':'下注'}</button></div>
+        <div class="raise"><button class="secondary" id="m" style="width:44px;margin:0">－</button><input type="range" id="rg" min="${minTo}" max="${maxTo}" step="10" value="${area._to}"><button class="secondary" id="p" style="width:44px;margin:0">＋</button><span id="rv">${area._to>=maxTo?'全下 ':''}${area._to}</span></div>`:''}
+      ${s.needNext?`<button id="nx">➡ 下一手</button>`:''}`;
+    const rg=area.querySelector('#rg'), upd=()=>{ area._to=+rg.value; area.querySelector('#rv').textContent=(area._to>=maxTo?'全下 ':'')+area._to; };
+    if(rg){ rg.oninput=upd; area.querySelector('#m').onclick=()=>{ rg.value=Math.max(minTo,+rg.value-Math.max(10,BB)); upd(); }; area.querySelector('#p').onclick=()=>{ rg.value=Math.min(maxTo,+rg.value+Math.max(10,BB)); upd(); };
+      area.querySelector('#fold').onclick=()=>send({t:'fold'}); area.querySelector('#call').onclick=()=>send({t:'call'}); area.querySelector('#raise').onclick=()=>send({t:'raise', to:area._to}); }
+    area.querySelector('#nx')?.addEventListener('click',()=>send({t:'next'}));
+    if(s.phase==='playing') return s.needNext ? '這手結束，按「下一手」繼續' : s.folded[myId] ? (s.chips[myId]<=0&&!s.contrib[myId]?'💸 籌碼輸光了，觀戰中':'已棄牌，等這手結束') : can ? (toCall>0?`👉 要跟 ${toCall} 嗎？`:'👉 輪到你') : null;
+  }
+});
+</script></body></html>

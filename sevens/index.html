@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script><script src="../common/common.js?v=24"></script>
+<style>
+.pc { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:42px; height:60px; background:#fff; color:#111; border-radius:7px; font-weight:800; font-size:16px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
+.pc.red { color:#dc2626; } .pc.back { background:repeating-linear-gradient(45deg,#4338ca,#4338ca 5px,#6366f1 5px,#6366f1 10px); } .pc.dim { opacity:.35; } .pc.can { box-shadow:0 0 0 3px #facc15; cursor:pointer; } .pc.sel { transform:translateY(-8px); box-shadow:0 0 0 3px var(--accent); }
+.hand { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:8px; }
+.info { text-align:center; color:var(--muted); min-height:22px; margin:8px 0; font-size:14px; }
+.rows { display:grid; gap:6px; } .rowS { display:flex; align-items:center; gap:4px; background:#14532d; border-radius:10px; padding:5px; min-height:70px; overflow-x:auto; }
+.rowS .sym { width:26px; font-size:22px; text-align:center; flex-shrink:0; } .rowS .gap { width:42px; height:60px; border:2px dashed #4ade8055; border-radius:7px; flex-shrink:0; }
+.acts { display:flex; gap:8px; } .acts button { margin:0; }
+</style></head><body><script>
+const RN=['A','2','3','4','5','6','7','8','9','10','J','Q','K'], ST=['♠','♥','♦','♣'];
+const rk=c=>c%13, su=c=>Math.floor(c/13), red=c=>su(c)===1||su(c)===2;
+const cardHtml=(c,cls='')=>`<div class="pc ${red(c)?'red':''} ${cls}" data-c="${c}"><span>${RN[rk(c)]}</span><span>${ST[su(c)]}</span></div>`;
+const S7=6; // 點數 7 的索引
+const legal=(s,c)=>{ const r=rk(c), L=s.lo[su(c)], H=s.hi[su(c)]; if(L==null) return r===S7; return r===L-1 || r===H+1; };
+startApp({ id:'sevens', title:'排七', icon:'7️⃣', minPlayers:2, maxPlayers:4, maxBots:3, defBots:3,
+  rule:'整副牌發完。拿到 <b>♠7</b> 的人先出。每種花色都要先出 7，之後只能往上（8、9…K）或往下（6、5…A）<b>接著出</b>。<b>有牌能出就一定要出</b>；完全沒牌能出時，要從手上<b>蓋一張牌</b>（點數算進罰分：A=1…K=13）。所有牌出完或蓋完後，<b>罰分最少的人獲勝</b>！',
+  init(players){ const d=[...Array(52).keys()].sort(()=>Math.random()-.5), _priv={}, counts={}, pen={}, cov={};
+    players.forEach(p=>{ _priv[p.id]={hand:[]}; pen[p.id]=0; cov[p.id]=0; }); d.forEach((c,i)=>_priv[players[i%players.length].id].hand.push(c));
+    players.forEach(p=>{ _priv[p.id].hand.sort((a,b)=>a-b); counts[p.id]=_priv[p.id].hand.length; });
+    const first=players.findIndex(p=>_priv[p.id].hand.includes(S7)); // ♠7
+    return { _priv, counts, pen:{}, _pen:pen, cov, lo:[null,null,null,null], hi:[null,null,null,null], first:true, log:'', moves:0, turnSet:first }; },
+  start(s){ s.turn=s.turnSet; },
+  action(s, pid, a){ if(s.players[s.turn].id!==pid) return; const hand=s._priv[pid].hand, nm=s.players[s.turn].name;
+    const can=hand.filter(c=>legal(s,c) && (!s.first || c===S7));
+    if(a.t==='play'){ if(!can.includes(a.c)) return; const c=a.c, u=su(c), r=rk(c);
+      if(s.lo[u]==null){ s.lo[u]=r; s.hi[u]=r; } else if(r<s.lo[u]) s.lo[u]=r; else s.hi[u]=r; s.first=false; s.log=`${nm} 出了 ${ST[u]}${RN[r]}`; }
+    else if(a.t==='cover'){ if(can.length || !hand.includes(a.c)) return; s._pen[pid]+=rk(a.c)+1; s.cov[pid]++; s.log=`${nm} 沒牌可出，蓋了一張牌`; }
+    else return;
+    hand.splice(hand.indexOf(a.c),1); s.counts[pid]=hand.length; s.moves++;
+    if(s.players.every(p=>!s._priv[p.id].hand.length)){ s.pen=s._pen; const m=Math.min(...Object.values(s._pen)); s.phase='ended'; s.winners=Object.keys(s._pen).filter(k=>s._pen[k]===m); if(s.winners.length===s.players.length) s.draw=true; return; }
+    do { s.turn=(s.turn+1)%s.players.length; } while(!s._priv[s.players[s.turn].id].hand.length); },
+  ai(s, me, lv){ const hand=s._priv[me].hand, can=hand.filter(c=>legal(s,c) && (!s.first || c===S7)), rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(!can.length){ // 蓋牌：蓋最小的（困難會保留能卡住別人的牌）
+      if(lv===0) return {t:'cover', c:rnd(hand)}; return {t:'cover', c:hand.slice().sort((a,b)=>rk(a)-rk(b))[0]}; }
+    if(lv===0) return {t:'play', c:rnd(can)};
+    // 出牌後能接續自己手上更多牌的優先；困難會盡量不打開對別人有利的路
+    const val=c=>{ const u=su(c), r=rk(c); let v=0; const dir= r<=S7 ? -1 : 1; for(let k=r+dir;k>=0&&k<=12;k+=dir){ if(hand.includes(u*13+k)) v+=2; else break; }
+      if(r===S7){ v+= hand.filter(x=>su(x)===u).length*0.8; }
+      if(lv===2){ const mine=hand.filter(x=>su(x)===u && (dir<0? rk(x)<r : rk(x)>r)).length; v += mine*1.2 - (mine===0?3:0); }
+      return v+Math.random()*(lv===1?1.5:0.3); };
+    return {t:'play', c:can.sort((a,b)=>val(b)-val(a))[0]}; },
+  tag:(s,p)=> s.counts ? `${s.counts[p.id]} 張・蓋 ${s.cov[p.id]}` : '',
+  endNote:(s,nameOf)=>`<div class="muted">罰分：${s.players.map(p=>esc(p.name)+' '+s.pen[p.id]).join('　')}</div>`,
+  render({state:s, mine, myId, myTurn, send, area}){
+    const hand=mine?.hand||[], can=myTurn?hand.filter(c=>legal(s,c) && (!s.first || c===S7)):[];
+    const rows=[0,1,2,3].map(u=>{ const L=s.lo[u], H=s.hi[u]; let cells=''; if(L==null) cells='<div class="gap"></div>'; else { for(let r=L;r<=H;r++) cells+=cardHtml(u*13+r); }
+      return `<div class="rowS"><span class="sym" style="color:${u===1||u===2?'#f87171':'#fff'}">${ST[u]}</span>${cells}</div>`; }).join('');
+    area.innerHTML=`<div class="rows">${rows}</div><div class="info">${esc(s.log||'')}</div>
+      ${s.phase==='playing'?`<div class="muted center">${myTurn?(can.length?'點黃框的牌出牌':'沒有牌可以出 → 點一張牌蓋掉（點數算罰分）'):'我的手牌'}</div><div class="hand">${hand.map(c=>cardHtml(c, myTurn?(can.length?(can.includes(c)?'can':'dim'):'can'):'')).join('')}</div>`:''}`;
+    area.querySelectorAll('.hand .pc.can').forEach(e=>e.onclick=()=>{ const c=+e.dataset.c; send(can.length?{t:'play',c}:{t:'cover',c}); });
+    if(s.phase==='playing') return myTurn ? (can.length?'👉 出一張牌':'😣 沒牌可出，選一張蓋掉') : null;
+  }
+});
+</script></body></html>

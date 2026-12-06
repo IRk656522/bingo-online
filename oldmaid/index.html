@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script><script src="../common/common.js?v=24"></script>
+<style>
+.pc { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; width:42px; height:60px; background:#fff; color:#111; border-radius:7px; font-weight:800; font-size:16px; line-height:1.05; box-shadow:0 2px 4px rgba(0,0,0,.4); user-select:none; flex-shrink:0; }
+.pc.red { color:#dc2626; } .pc.back { background:repeating-linear-gradient(45deg,#4338ca,#4338ca 5px,#6366f1 5px,#6366f1 10px); } .pc.dim { opacity:.35; } .pc.can { box-shadow:0 0 0 3px #facc15; cursor:pointer; } .pc.sel { transform:translateY(-8px); box-shadow:0 0 0 3px var(--accent); }
+.hand { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:8px; }
+.info { text-align:center; color:var(--muted); min-height:22px; margin:8px 0; font-size:14px; }
+.opp { background:#0f172a; border-radius:12px; padding:10px; text-align:center; margin-bottom:10px; } .opp .hand .pc { cursor:pointer; } .opp .hand .pc:hover { transform:translateY(-6px); }
+.pc.joker { color:#a855f7; }
+.fly { animation:pop .4s cubic-bezier(.2,1.6,.4,1); }
+</style></head><body><script>
+const RN=['A','2','3','4','5','6','7','8','9','10','J','Q','K'], ST=['♠','♥','♦','♣'], JK=52;
+const rk=c=>c===JK?-1:c%13, su=c=>Math.floor(c/13), red=c=>c!==JK&&(su(c)===1||su(c)===2);
+const cardHtml=(c,cls='')=> c===JK ? `<div class="pc joker ${cls}" data-c="${c}"><span>🃏</span><span>鬼</span></div>` : `<div class="pc ${red(c)?'red':''} ${cls}" data-c="${c}"><span>${RN[rk(c)]}</span><span>${ST[su(c)]}</span></div>`;
+const dropPairs=h=>{ const by={}; h.forEach(c=>{ if(c!==JK) (by[rk(c)]=by[rk(c)]||[]).push(c); }); let out=h.filter(c=>c===JK), n=0; for(const arr of Object.values(by)){ if(arr.length%2) out.push(arr[arr.length-1]); n+=Math.floor(arr.length/2); } return {hand:out.sort(()=>Math.random()-.5), pairs:n}; };
+startApp({ id:'oldmaid', title:'抽鬼牌', icon:'🃏', minPlayers:2, maxPlayers:6, maxBots:5, defBots:2,
+  rule:'整副牌加一張<b>鬼牌</b>發完，先把手上<b>點數一樣的兩張</b>丟掉。之後輪流從<b>下一位玩家</b>手上（看不到牌面）抽一張，抽到能配對就丟掉。手牌先清空的人就安全了。<b>最後留著鬼牌的人輸！</b>',
+  init(players){ const d=[...Array(53).keys()].sort(()=>Math.random()-.5), _priv={}, counts={}, out=[];
+    players.forEach(p=>_priv[p.id]={hand:[]}); d.forEach((c,i)=>_priv[players[i%players.length].id].hand.push(c));
+    players.forEach(p=>{ const r=dropPairs(_priv[p.id].hand); _priv[p.id].hand=r.hand; counts[p.id]=r.hand.length; });
+    return { _priv, counts, out:[], log:'先把手上的對子都丟掉了', moves:0, last:null }; },
+  start(s){ this._fix(s); },
+  _next(s, from){ const n=s.players.length; for(let k=1;k<n;k++){ const p=s.players[(from+k)%n]; if(s.counts[p.id]>0) return (from+k)%n; } return -1; },
+  _fix(s){ // 手牌空的人出局；輪到的人沒牌就換下一位
+    s.players.forEach(p=>{ if(!s.counts[p.id] && !s.out.includes(p.id)) s.out.push(p.id); });
+    const live=s.players.filter(p=>s.counts[p.id]>0); if(live.length<=1){ s.phase='ended'; s.loser=live[0]?.id; s.winners=s.players.filter(p=>p.id!==s.loser).map(p=>p.id); return; }
+    if(!s.counts[s.players[s.turn].id]) s.turn=this._next(s,s.turn); },
+  action(s, pid, a){ if(s.players[s.turn].id!==pid || a.t!=='draw') return; const ti=this._next(s,s.turn); if(ti<0) return; const tg=s.players[ti].id, th=s._priv[tg].hand;
+    const i=Math.max(0,Math.min(th.length-1, a.i|0)), c=th.splice(i,1)[0]; const mh=s._priv[pid].hand; const nm=s.players[s.turn].name;
+    const m=mh.findIndex(x=>x!==JK && c!==JK && rk(x)===rk(c)); if(m>=0){ mh.splice(m,1); s.log=`${nm} 抽到一張，配成對丟掉了！`; } else { mh.push(c); mh.sort(()=>Math.random()-.5); s.log=`${nm} 抽了 ${s.players[ti].name} 一張牌`; }
+    s.counts[pid]=mh.length; s.counts[tg]=th.length; s.moves++; s.last={by:pid, from:tg};
+    this._fix(s); if(s.phase!=='playing') return; s.turn=this._next(s,s.turn); },
+  ai(s, me){ const ti=this._next(s,s.turn); if(ti<0) return null; return {t:'draw', i:Math.floor(Math.random()*s.counts[s.players[ti].id])}; },
+  tag:(s,p)=> s.counts ? (s.counts[p.id]?s.counts[p.id]+' 張':'✅ 安全') : '',
+  endNote:(s,nameOf)=> s.loser?`<div class="muted" style="font-size:18px">🃏 鬼牌在 <b>${esc(nameOf(s.loser))}</b> 手上！</div>`:'',
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    const hand=mine?.hand||[], ti=this._next(s,s.turn), tg=ti>=0?s.players[ti]:null;
+    area.innerHTML=`${myTurn&&tg?`<div class="opp"><div>從 <b>${esc(tg.name)}</b> 手上抽一張</div><div class="hand">${Array.from({length:s.counts[tg.id]},(_,i)=>`<div class="pc back" data-i="${i}"></div>`).join('')}</div></div>`:''}
+      <div class="info">${esc(s.log||'')}</div><div class="muted center">我的手牌（${hand.length} 張）</div><div class="hand">${hand.slice().sort((a,b)=>rk(a)-rk(b)).map(c=>cardHtml(c)).join('')}</div>`;
+    area.querySelectorAll('.opp .pc').forEach(e=>e.onclick=()=>send({t:'draw', i:+e.dataset.i}));
+    if(s.phase==='playing') return !s.counts[myId] ? '✅ 你安全了，觀戰中' : myTurn ? '👉 抽一張牌（小心鬼牌！）' : null;
+  }
+});
+</script></body></html>

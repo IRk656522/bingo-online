@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>比手畫腳・出題機</title><link rel="icon" href="../img/icons/charades.webp">
+<link rel="stylesheet" href="../common/common.css?v=24"><script src="../common/nozoom.js?v=24"></script>
+<style>
+.cats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.cats button { margin:0; padding:12px 4px; font-size:15px; background:#334155; }
+.cats button.on { background:var(--accent); }
+.word { text-align:center; padding:26px 10px; border-radius:16px; background:#0f172a; margin:10px 0; user-select:none; cursor:pointer; min-height:150px; display:flex; flex-direction:column; justify-content:center; }
+.word b { font-size:min(15vw,64px); letter-spacing:4px; color:#facc15; line-height:1.2; }
+.word.hide b { filter:blur(14px); }
+.word small { color:var(--muted); margin-top:8px; }
+.timer { text-align:center; font-size:46px; font-weight:900; color:#f97316; font-variant-numeric:tabular-nums; }
+.timer.low { color:#ef4444; animation:blink .5s infinite alternate; } @keyframes blink { to { opacity:.4; } }
+.row { display:flex; gap:8px; } .row button { margin:0; }
+.teams { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+.team { background:#0f172a; border-radius:12px; padding:10px; text-align:center; } .team.now { outline:3px solid var(--accent); }
+.team b { font-size:40px; display:block; } .team .row button { padding:8px 0; }
+.hist { color:var(--muted); font-size:13px; text-align:center; margin-top:8px; }
+</style></head><body><div class="wrap">
+<div class="topnav"><a href="../">← 遊戲選單</a>　<a href="../drawtopic/">🎨 你畫我猜出題機</a></div>
+<h1 class="gh"><img src="../img/icons/charades.webp" alt=""> 比手畫腳・出題機</h1>
+
+<div class="card" id="setup">
+  <div class="muted" style="margin-bottom:6px">選擇題目類別（可複選）</div>
+  <div class="cats" id="cats"></div>
+  <div class="row" style="margin-top:12px">
+    <div style="flex:1"><label class="muted">難度</label><select id="lv"><option value="0">簡單</option><option value="1" selected>普通</option><option value="2">困難</option><option value="9">全部</option></select></div>
+    <div style="flex:1"><label class="muted">每題秒數</label><select id="sec"><option value="45">45 秒</option><option value="60" selected>60 秒</option><option value="90">90 秒</option><option value="0">不計時</option></select></div>
+  </div>
+  <div class="muted">分隊記分</div>
+  <select id="nTeam"><option value="0">不記分</option><option value="2" selected>兩隊</option><option value="3">三隊</option><option value="4">四隊</option></select>
+  <button id="go">🙆 開始出題</button>
+  <p class="muted center" style="margin-top:10px"><b>不能說話、不能發出聲音</b>，只能用動作比給隊友猜！表演的人看手機上的題目，題目預設蓋住，按一下才顯示。</p>
+</div>
+
+<div id="play" class="hidden">
+  <div class="card">
+    <div class="timer" id="tm"></div>
+    <div class="word hide" id="word"><b id="wTxt"></b><small id="wSub"></small></div>
+    <div class="row"><button class="secondary" id="skip">⏭ 跳過</button><button id="ok" style="background:#16a34a">✅ 猜對了</button></div>
+    <div class="row" style="margin-top:8px"><button class="secondary" id="timerBtn">⏯ 暫停／繼續</button><button class="secondary" id="back">⚙ 換類別</button></div>
+    <div class="teams" id="teams"></div>
+    <div class="hist" id="hist"></div>
+  </div>
+</div>
+</div>
+<script>
+// [類別, 圖示, [簡單], [普通], [困難]]
+const BANK=[
+ ['動物','🐒',['猴子','兔子','狗','貓','雞','青蛙','鴨子','魚'],['大象','袋鼠','企鵝','螃蟹','蛇','長頸鹿','猩猩','貓頭鷹','蝴蝶','海豹'],['樹懶','章魚','火鶴','變色龍','孔雀開屏','蝸牛','鱷魚','啄木鳥']],
+ ['日常動作','🪥',['刷牙','睡覺','吃麵','洗澡','打電話','跑步'],['自拍','打噴嚏','穿襪子','切菜','掃地','吹頭髮','綁鞋帶','打蚊子','擠牙膏'],['打哈欠','排隊結帳','搶公車','追垃圾車','剪指甲','找遙控器','滑手機撞到柱子','腳麻']],
+ ['職業','👨‍🍳',['醫生','警察','廚師','老師','司機'],['消防員','理髮師','魔術師','指揮家','拳擊手','健身教練','攝影師','交通警察'],['舞獅','空服員','DJ','直播主','外送員','救生員','默劇演員','牙醫']],
+ ['運動','🏸',['游泳','跑步','打籃球','踢足球'],['打棒球','羽毛球','跳繩','射箭','保齡球','衝浪','溜冰','舉重'],['花式滑冰','跳水','擊劍','相撲','撐竿跳','高爾夫','划龍舟','攀岩']],
+ ['樂器','🎸',['鋼琴','鼓','吉他'],['小提琴','喇叭','笛子','沙鈴','三角鐵'],['大提琴','手風琴','豎琴','嗩吶','木魚']],
+ ['情緒','😡',['開心','生氣','難過','害怕'],['驚訝','害羞','無聊','緊張','得意'],['尷尬','嫉妒','心虛','懷疑人生','被雷到']],
+ ['成語','📜',['手舞足蹈','目瞪口呆'],['捧腹大笑','抓耳撓腮','狼吞虎嚥','東張西望','坐立不安','手忙腳亂'],['畫蛇添足','守株待兔','掩耳盜鈴','雞飛狗跳','對牛彈琴','打草驚蛇','望穿秋水','金雞獨立']],
+ ['台灣生活','🧋',['搭捷運','吃小籠包','騎機車'],['逛夜市','搶紅包','拜拜','排隊買手搖','颱風天','追垃圾車'],['媽祖遶境','放天燈','電音三太子','打麻將','跨年倒數','舞龍舞獅']]];
+const LV=['簡單','普通','困難'];
+const $=id=>document.getElementById(id);
+let sel=new Set(BANK.map((b,i)=>i).slice(0,4)), deck=[], cur=null, left=0, timer=null, paused=false, teams=[], tIdx=0, done=0;
+try{ const s=JSON.parse(localStorage.getItem('charadesCats')); if(Array.isArray(s)&&s.length) sel=new Set(s); }catch(e){}
+const drawCats=()=>{ $('cats').innerHTML=BANK.map((b,i)=>`<button class="${sel.has(i)?'on':''}" data-i="${i}">${b[1]} ${b[0]}</button>`).join(''); $('cats').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const i=+b.dataset.i; sel.has(i)?sel.delete(i):sel.add(i); if(!sel.size) sel.add(i); drawCats(); }); };
+drawCats();
+const shuffle=a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+function build(){ const lv=+$('lv').value, out=[]; for(const i of sel){ const b=BANK[i]; for(const L of (lv===9?[0,1,2]:[lv])) b[2+L].forEach(w=>out.push({w, cat:b[0], icon:b[1], lv:L})); } deck=shuffle(out); }
+function next(){ if(!deck.length) build(); cur=deck.pop(); $('word').classList.add('hide'); $('wTxt').textContent=cur.w; $('wSub').textContent=`${cur.icon} ${cur.cat}・${LV[cur.lv]}・${cur.w.length} 個字　（點一下顯示／蓋住）`; startTimer(); }
+function startTimer(){ clearInterval(timer); const sec=+$('sec').value; paused=false; if(!sec){ $('tm').textContent='⏱ 不計時'; return; } left=sec; tick();
+  timer=setInterval(()=>{ if(paused) return; left--; tick(); if(left<=0){ clearInterval(timer); beep(); $('tm').textContent='⏰ 時間到！'; $('word').classList.remove('hide'); } },1000); }
+function tick(){ $('tm').textContent='⏱ '+left; $('tm').classList.toggle('low', left<=10); if(left<=5 && left>0) beep(.05,880); }
+let ac; function beep(d=.4,f=520){ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(), g=ac.createGain(); o.frequency.value=f; o.connect(g); g.connect(ac.destination); g.gain.value=.2; o.start(); o.stop(ac.currentTime+d); }catch(e){} }
+function drawTeams(){ const n=teams.length; $('teams').style.display=n?'grid':'none'; $('teams').style.gridTemplateColumns=`repeat(${Math.min(n,2)},1fr)`;
+  $('teams').innerHTML=teams.map((t,i)=>`<div class="team ${i===tIdx?'now':''}"><div>${i===tIdx?'🙆 ':''}第 ${i+1} 隊</div><b>${t}</b><div class="row"><button class="secondary" data-m="${i}">−</button><button class="secondary" data-p="${i}">＋</button></div></div>`).join('');
+  $('teams').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ teams[+b.dataset.m]--; drawTeams(); });
+  $('teams').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ teams[+b.dataset.p]++; drawTeams(); }); }
+$('go').onclick=()=>{ try{ localStorage.setItem('charadesCats',JSON.stringify([...sel])); }catch(e){} build(); teams=Array(+$('nTeam').value).fill(0); tIdx=0; done=0; $('hist').textContent='';
+  $('setup').classList.add('hidden'); $('play').classList.remove('hidden'); drawTeams(); next(); };
+$('word').onclick=()=>$('word').classList.toggle('hide');
+$('ok').onclick=()=>{ done++; if(teams.length){ teams[tIdx]++; tIdx=(tIdx+1)%teams.length; drawTeams(); } $('hist').textContent=`已猜對 ${done} 題・上一題：${cur.w}`; beep(.15,990); next(); };
+$('skip').onclick=()=>{ if(teams.length){ tIdx=(tIdx+1)%teams.length; drawTeams(); } $('hist').textContent=`跳過：${cur.w}`; next(); };
+$('timerBtn').onclick=()=>{ paused=!paused; };
+$('back').onclick=()=>{ clearInterval(timer); $('play').classList.add('hidden'); $('setup').classList.remove('hidden'); };
+</script></body></html>
