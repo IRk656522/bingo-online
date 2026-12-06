@@ -71,7 +71,7 @@ startApp({ id:'relay', noLocal:true, title:'畫畫接龍', icon:'🖍️', minPl
     if(a.t==='next' && s.stage==='reveal'){ if(s.ri+1>=s.n){ s.phase='ended'; s.winners=s.players.map(p=>p.id); s.draw=true; s.note='大家一起完成了 '+s.n+' 串接龍 🎉'; return; } s.ri++; s.shown=this._pub(s, s.ri); }
   },
   ai(s){ return s.stage==='reveal' ? {t:'next'} : null; },
-  botDelay:()=>6000,
+  botDelay:()=>10000,
   react(s, me, lv){ if(s.stage!=='step' || s.done.includes(me)) return null; const P=s._priv[me], rnd=a=>a[Math.floor(Math.random()*a.length)];
     if(P.type==='draw'){ const w=P.prompt.text, pic=LIB[w]; let strokes;
       if(pic) strokes=pic.map(p=>({c:'#111', w:10, p:p.map(v=>v+Math.round((Math.random()-.5)*30))}));

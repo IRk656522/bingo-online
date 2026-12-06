@@ -45,7 +45,7 @@ function canPull(li){ const t=topIdx(); return full(T.L[t]) ? li<t : li<t-1; }
 function risk(li,bi){ const l=T.L[li], after=l.map((b,i)=>b.in && i!==bi); let r;
   if(after[1] || (after[0]&&after[2])) r = bi===1 ? 0.8 : (after[0]||after[2]) && after[1] ? 1.1 : 1.5; else r=4.5;
   if(!after[1] && !(after[0]&&after[2])) r=4.5; return r*l[bi].loose*(0.85+T.L.length*0.012); }
-function build(){ const tw=$('tower'), bh=Math.min(22, ($('stage').clientHeight*0.66)/(T.L.length+2)); tw.style.setProperty('--bh',bh+'px');
+function build(){ const tw=$('tower'), bh=Math.min(22, ($('stage').clientHeight*0.58)/(T.L.length+2)); tw.style.setProperty('--bh',bh+'px');
   tw.innerHTML=T.L.map((l,li)=>`<div class="ly ${li%2?'b':''}">${l.map((b,bi)=>`<div class="bk ${b.in?'':'gone'} ${canPull(li)?'':'lock'}" data-l="${li}" data-b="${bi}"></div>`).join('')}</div>`).join(''); }
 function turnUI(){ $('turn').innerHTML=`👉 玩家 ${T.p+1} 的回合<small>已經抽了 ${T.pulls} 根・塔高 ${T.L.length} 層</small>`; $('hint').textContent='按住一根積木，慢慢往旁邊滑'; }
 let drag=null;
