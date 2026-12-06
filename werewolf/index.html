@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/common.js?v=30"></script>
+<style>
+.role{background:#0f172a;border-radius:14px;padding:12px;text-align:center;margin-bottom:10px;cursor:pointer;user-select:none}
+.role b{font-size:30px;display:block} .night{background:linear-gradient(#020617,#1e1b4b);border-radius:14px;padding:18px;text-align:center;font-size:19px;line-height:1.6}
+.day{background:linear-gradient(#fde68a,#f59e0b);color:#1c1917;border-radius:14px;padding:14px;text-align:center;font-size:18px;line-height:1.6;font-weight:700}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px} .pick button{margin:0}
+.pick button.sel{outline:3px solid #facc15}
+.log{font-size:14px;color:var(--muted);margin-top:10px;line-height:1.6}
+</style></head><body><script>
+const RN={wolf:'🐺 狼人',seer:'🔮 預言家',witch:'🧙 女巫',vil:'👨‍🌾 平民'};
+const RD={wolf:'每晚和其他狼人一起選一個人殺掉。白天假裝自己是好人！',seer:'每晚可以查驗一個人是不是狼人。',witch:'有一瓶解藥（救今晚被殺的人）和一瓶毒藥（毒死一個人），各只能用一次。',vil:'沒有特殊能力，白天靠推理找出狼人！'};
+const alive=s=>s.alive.filter(id=>s.players.some(p=>p.id===id));
+startApp({ id:'werewolf', noLocal:true, title:'狼人殺', icon:'🐺', minPlayers:5, maxPlayers:10, maxBots:8, defBots:5, minBots:4,
+  rule:'每人會拿到秘密身分：<b>🐺狼人</b>、<b>🔮預言家</b>、<b>🧙女巫</b>（6 人以上）或<b>👨‍🌾平民</b>。<br>🌙 <b>晚上</b>：狼人選一個人殺掉，預言家查驗一個人，女巫決定要不要用藥。<br>☀️ <b>白天</b>：公布昨晚誰死了，大家<b>當面討論</b>，然後投票放逐一個人。<br>好人把狼人全部找出來就贏；狼人數量追上好人就是狼人贏！<br>（建議大家在同一個空間面對面玩，最有氣氛）',
+  init(players){ const n=players.length, nw=n<=5?1:n<=8?2:3, ids=players.map(p=>p.id).sort(()=>Math.random()-.5);
+    const role={}; ids.forEach((id,i)=>role[id]= i<nw?'wolf': i===nw?'seer': (i===nw+1&&n>=6)?'witch':'vil');
+    const wolves=ids.filter(id=>role[id]==='wolf'), _priv={};
+    for(const id of ids) _priv[id]={role:role[id], wolves: role[id]==='wolf'?wolves:null, checks: role[id]==='seer'?{}:null, save: role[id]==='witch', poison: role[id]==='witch', victim:null, kv:{}};
+    return { _role:role, _priv, alive:ids.slice(), day:1, stage:'night', _kv:{}, _seerDone:false, _victim:null, _witchDone:false, voted:[], _votes:{}, log:['🌙 第 1 晚，天黑請閉眼…'], dead:[], moves:0 }; },
+  _wolvesAlive(s){ return alive(s).filter(id=>s._role[id]==='wolf'); },
+  _syncWolf(s){ for(const w of s._priv && Object.keys(s._priv)) if(s._role[w]==='wolf') s._priv[w].kv={...s._kv}; },
+  _tryEndNight(s){ const wa=this._wolvesAlive(s); if(wa.some(w=>!s._kv[w])) return;
+    const seer=alive(s).find(id=>s._role[id]==='seer'); if(seer && !s._seerDone) return;
+    if(s._victim==null){ const cnt={}; for(const w of wa){ const t=s._kv[w]; cnt[t]=(cnt[t]||0)+1; } const mx=Math.max(...Object.values(cnt)), top=Object.keys(cnt).filter(k=>cnt[k]===mx); s._victim=top[Math.floor(Math.random()*top.length)]; }
+    const witch=alive(s).find(id=>s._role[id]==='witch');
+    if(witch && !s._witchDone && (s._priv[witch].save||s._priv[witch].poison)){ s.stage='witch'; s._priv[witch].victim=s._victim; return; }
+    this._dawn(s); },
+  _dawn(s){ const deaths=new Set(); if(s._victim && !s._saved) deaths.add(s._victim); if(s._poisoned) deaths.add(s._poisoned);
+    const nm=id=>s.players.find(p=>p.id===id)?.name||'?';
+    s.alive=s.alive.filter(id=>!deaths.has(id)); s.dead.push(...deaths);
+    s.log.push(deaths.size?`☀️ 天亮了，昨晚 ${[...deaths].map(nm).join('、')} 死了`:'☀️ 天亮了，昨晚是平安夜，沒有人死'); s.lastNight=[...deaths];
+    for(const id of Object.keys(s._priv)) s._priv[id].victim=null;
+    if(this._check(s)) return; s.stage='day'; s.voted=[]; s._votes={}; },
+  _check(s){ const a=alive(s), w=a.filter(id=>s._role[id]==='wolf').length;
+    const end=(wolfWin,note)=>{ s.phase='ended'; s.winners=s.players.map(p=>p.id).filter(id=>(s._role[id]==='wolf')===wolfWin); s.note=note; s.reveal=s._role; return true; };
+    if(!w) return end(false,'狼人全部被找出來了，好人獲勝！'); if(w>=a.length-w) return end(true,'狼人數量追上好人，狼人獲勝！'); return false; },
+  _night(s){ s.day++; s.stage='night'; s._kv={}; s._seerDone=false; s._victim=null; s._saved=false; s._poisoned=null; s._witchDone=false; this._syncWolf(s); s.log.push(`🌙 第 ${s.day} 晚，天黑請閉眼…`); },
+  action(s, pid, a){ const A=alive(s); if(!A.includes(pid)) return; const role=s._role[pid], me=s._priv[pid];
+    if(s.stage==='night'){
+      if(a.t==='kill' && role==='wolf' && A.includes(a.to) && s._role[a.to]!=='wolf'){ s._kv[pid]=a.to; this._syncWolf(s); s.moves++; this._tryEndNight(s); }
+      if(a.t==='check' && role==='seer' && !s._seerDone && A.includes(a.to) && a.to!==pid){ me.checks[a.to]=s._role[a.to]==='wolf'; me.doneDay=s.day; s._seerDone=true; s.moves++; this._tryEndNight(s); }
+      return; }
+    if(s.stage==='witch' && a.t==='witch' && role==='witch'){
+      if(a.save && me.save && s._victim){ s._saved=true; me.save=false; }
+      else if(a.poison && me.poison && A.includes(a.poison) && a.poison!==pid){ s._poisoned=a.poison; me.poison=false; }
+      s._witchDone=true; s.moves++; this._dawn(s); return; }
+    if(s.stage==='day' && a.t==='startVote'){ s.stage='vote'; s.voted=[]; s._votes={}; return; }
+    if(s.stage==='vote' && a.t==='vote' && !s.voted.includes(pid) && (a.to==='skip' || (A.includes(a.to) && a.to!==pid))){
+      s._votes[pid]=a.to; s.voted.push(pid); s.moves++;
+      if(A.some(id=>!s.voted.includes(id))) return;
+      const cnt={}; for(const v of Object.values(s._votes)) if(v!=='skip') cnt[v]=(cnt[v]||0)+1;
+      const nm=id=>s.players.find(p=>p.id===id)?.name||'?'; s.lastVotes=Object.entries(s._votes).map(([f,t])=>`${nm(f)}→${t==='skip'?'棄票':nm(t)}`);
+      const mx=Math.max(0,...Object.values(cnt)), top=Object.keys(cnt).filter(k=>cnt[k]===mx);
+      if(mx>0 && top.length===1){ s.alive=s.alive.filter(x=>x!==top[0]); s.dead.push(top[0]); s.log.push(`🗳️ ${nm(top[0])} 被放逐了（${mx} 票）`); }
+      else s.log.push('🗳️ 平票或沒人得票，沒有人被放逐');
+      if(this._check(s)) return; this._night(s); }
+  },
+  ai(){ return null; },
+  react(s, me, lv){ const A=alive(s); if(!A.includes(me)) return null; const role=s._role[me], P=s._priv[me], rnd=a=>a[Math.floor(Math.random()*a.length)], d=()=>1500+Math.random()*2500;
+    if(s.stage==='night'){
+      if(role==='wolf' && !s._kv[me]){ const prev=Object.values(s._kv); const tg=A.filter(id=>s._role[id]!=='wolf'); return {delay:d(), a:{t:'kill', to: prev.length?prev[0]:rnd(tg)}}; }
+      if(role==='seer' && !s._seerDone){ const tg=A.filter(id=>id!==me && P.checks[id]==null); return tg.length?{delay:d(), a:{t:'check', to:rnd(tg)}}:{delay:d(), a:{t:'check', to:rnd(A.filter(id=>id!==me))}}; }
+      return null; }
+    if(s.stage==='witch' && role==='witch'){ const sus=A.filter(id=>id!==me);
+      if(P.save && s._victim && (s.day===1 || Math.random()<0.4)) return {delay:d(), a:{t:'witch', save:true}};
+      if(P.poison && s.day>=2 && Math.random()<[0.15,0.3,0.4][lv]) return {delay:d(), a:{t:'witch', poison:rnd(sus)}};
+      return {delay:d(), a:{t:'witch'}}; }
+    if(s.stage==='day'){ if(s.players.some(p=>!p.bot && A.includes(p.id))) return null; return {delay:3000, a:{t:'startVote'}}; }
+    if(s.stage==='vote' && !s.voted.includes(me)){ const others=A.filter(id=>id!==me);
+      if(role==='wolf') return {delay:d(), a:{t:'vote', to:rnd(others.filter(id=>s._role[id]!=='wolf'))||'skip'}};
+      if(role==='seer'){ const w=others.find(id=>P.checks[id]); if(w) return {delay:d(), a:{t:'vote', to:w}}; const un=others.filter(id=>P.checks[id]==null); return {delay:d(), a:{t:'vote', to:rnd(un.length?un:others)}}; }
+      const cnt={}; for(const v of Object.values(s._votes)) if(v!=='skip'&&v!==me) cnt[v]=(cnt[v]||0)+1; const pool=others.flatMap(id=>Array(1+(cnt[id]||0)*(lv+1)).fill(id));
+      return {delay:d(), a:{t:'vote', to:rnd(pool)}}; }
+    return null; },
+  tag:(s,p)=> !s.alive ? '' : !s.alive.includes(p.id) ? '💀 死亡' : s.stage==='vote' ? (s.voted.includes(p.id)?'已投票':'投票中') : '',
+  endNote:(s,nameOf)=> s.reveal ? '<div class="muted" style="font-size:15px;margin-top:6px">'+Object.entries(s.reveal).map(([id,r])=>`${esc(nameOf(id))}：${RN[r]}`).join('<br>')+'</div>' : '',
+  render({state:s, mine, myId, send, area, nameOf}){
+    if(s.phase!=='playing'){ area.innerHTML=''; return; }
+    const A=alive(s), me=mine||{}, isAlive=A.includes(myId), nm=id=>esc(nameOf(id));
+    let h=`<div class="role" id="rc">${area._show?`<span class="muted">你的身分（點一下藏起來）</span><b>${RN[me.role]||''}</b><span style="font-size:14px">${RD[me.role]||''}</span>${me.wolves?`<div style="margin-top:4px">狼隊友：${me.wolves.map(nm).join('、')}</div>`:''}${me.checks&&Object.keys(me.checks).length?`<div style="margin-top:4px">查驗結果：${Object.entries(me.checks).map(([id,w])=>`${nm(id)} ${w?'🐺是狼':'✅好人'}`).join('・')}</div>`:''}${me.role==='witch'?`<div style="margin-top:4px">解藥 ${me.save?'✅':'❌'}・毒藥 ${me.poison?'✅':'❌'}</div>`:''}`:'<b style="font-size:20px">👁 點一下看你的身分</b><span class="muted" style="font-size:13px">小心別讓旁邊的人看到</span>'}</div>`;
+    let status=null;
+    if(!isAlive){ h+=`<div class="night">💀 你已經死了<br><span style="font-size:15px">安靜觀戰，不能透露你的身分喔</span></div>`; status='💀 你已出局'; }
+    else if(s.stage==='night' || s.stage==='witch'){
+      if(s.stage==='night' && me.role==='wolf'){ const tg=A.filter(id=>!me.wolves.includes(id)), my=me.kv?.[myId];
+        h+=`<div class="night">🐺 狼人請睜眼，今晚要殺誰？${me.wolves.length>1?`<div style="font-size:14px">隊友的選擇：${me.wolves.filter(w=>w!==myId&&A.includes(w)).map(w=>`${nm(w)}→${me.kv?.[w]?nm(me.kv[w]):'還在想'}`).join('、')}</div>`:''}</div><div class="pick">${tg.map(id=>`<button class="secondary ${my===id?'sel':''}" data-a="kill" data-to="${id}">${nm(id)}</button>`).join('')}</div>`; status=my?'已選好，等隊友…':'🐺 選一個人殺掉'; }
+      else if(s.stage==='night' && me.role==='seer' && me.doneDay!==s.day){ const tg=A.filter(id=>id!==myId);
+        h+=`<div class="night">🔮 預言家請睜眼，要查驗誰？</div><div class="pick">${tg.map(id=>`<button class="secondary" data-a="check" data-to="${id}">${nm(id)}${me.checks[id]!=null?(me.checks[id]?' 🐺':' ✅'):''}</button>`).join('')}</div>`; status='🔮 選一個人查驗'; }
+      else if(s.stage==='witch' && me.role==='witch'){ h+=`<div class="night">🧙 女巫請睜眼<br>今晚被殺的是：<b>${me.victim?nm(me.victim):'沒有人'}</b></div>
+          ${me.save&&me.victim?`<button data-a="save" style="margin-top:10px">💊 用解藥救他</button>`:''}
+          ${me.poison?`<div class="center muted" style="margin-top:10px">或用毒藥毒死一個人：</div><div class="pick">${A.filter(id=>id!==myId).map(id=>`<button class="secondary" data-a="poison" data-to="${id}">☠️ ${nm(id)}</button>`).join('')}</div>`:''}
+          <button class="secondary" data-a="none" style="margin-top:10px">今晚不用藥</button>`; status='🧙 要用藥嗎？'; }
+      else { h+=`<div class="night">🌙 天黑請閉眼…<br><span style="font-size:15px">其他人正在行動，請等待天亮</span></div>`; status='🌙 天黑請閉眼'; }
+    } else if(s.stage==='day'){ h+=`<div class="day">${esc(s.log[s.log.length-1])}<br><span style="font-size:15px">大家當面討論誰是狼人，討論完按下面開始投票</span></div><button id="sv" style="margin-top:10px">🗳️ 討論完了，開始投票</button>`; status='☀️ 白天討論時間'; }
+    else if(s.stage==='vote'){ h+= s.voted.includes(myId) ? `<div class="day">已投票，等其他人（${s.voted.length}/${A.length}）</div>`
+        : `<div class="day">🗳️ 投票放逐一個人</div><div class="pick">${A.filter(id=>id!==myId).map(id=>`<button class="secondary" data-a="vote" data-to="${id}">${nm(id)}</button>`).join('')}<button class="secondary" data-a="vote" data-to="skip">棄票</button></div>`; status='🗳️ 投票時間'; }
+    h+=`<div class="log">${s.lastVotes&&s.stage!=='vote'?'上次投票：'+s.lastVotes.map(esc).join('、')+'<br>':''}${s.log.slice(-5).reverse().map(esc).join('<br>')}</div>`;
+    area.innerHTML=h;
+    const self=this, args=arguments[0]; area.querySelector('#rc').onclick=()=>{ area._show=!area._show; self.render(args); };
+    area.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{ const t=b.dataset.a, to=b.dataset.to;
+      if(t==='kill') send({t:'kill', to}); else if(t==='check'){ send({t:'check', to}); } else if(t==='save') send({t:'witch', save:true}); else if(t==='poison') send({t:'witch', poison:to}); else if(t==='none') send({t:'witch'}); else if(t==='vote') send({t:'vote', to}); });
+    const sv=area.querySelector('#sv'); if(sv) sv.onclick=()=>send({t:'startVote'});
+    return status;
+  }
+});
+</script></body></html>

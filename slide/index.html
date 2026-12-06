@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/common.js?v=30"></script>
+<style>
+.pz{display:grid;gap:5px;max-width:360px;margin:0 auto;aspect-ratio:1;touch-action:manipulation;user-select:none}
+.pz div{display:flex;align-items:center;justify-content:center;border-radius:10px;font-size:min(9vw,40px);font-weight:900;background:linear-gradient(#818cf8,#6366f1);color:#fff;cursor:pointer;box-shadow:0 3px 0 #3730a3}
+.pz div.ok{background:linear-gradient(#4ade80,#16a34a);box-shadow:0 3px 0 #166534} .pz div.e{background:transparent;box-shadow:none;cursor:default}
+.prog div{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:14px} .prog .nm{min-width:84px;text-align:right} .prog .bg{flex:1;height:10px;background:#334155;border-radius:5px;overflow:hidden} .prog .bg i{display:block;height:100%;background:#22c55e}
+</style></head><body><script>
+function shuffled(n){ const N=n*n, b=[...Array(N).keys()].map(i=>(i+1)%N); let e=N-1;   // 從解好的盤面隨機滑動，保證有解
+  for(let k=0;k<n*n*40;k++){ const r=Math.floor(e/n), c=e%n, nb=[]; if(r>0) nb.push(e-n); if(r<n-1) nb.push(e+n); if(c>0) nb.push(e-1); if(c<n-1) nb.push(e+1); const j=nb[Math.floor(Math.random()*nb.length)]; b[e]=b[j]; b[j]=0; e=j; }
+  return solvedCount(b)===N-1 ? shuffled(n) : b; }
+const solvedCount=b=>b.filter((v,i)=>v && v===i+1).length;
+startApp({ id:'slide', noLocal:true, title:'拼圖競速', icon:'🧩', minPlayers:2, maxPlayers:8, maxBots:5,
+  rule:'每回合大家拿到<b>一模一樣</b>的打亂數字拼圖，點空格旁邊的方塊把它滑過去，把數字排回 <b>1、2、3…</b> 的順序（空格在右下角）。<b>最先拼好的人得 1 分</b>，下面會即時顯示大家的進度！',
+  settingsHtml:'<label class="muted">大小</label><select id="nSel"><option value="3" selected>3×3（簡單）</option><option value="4">4×4（困難）</option></select><label class="muted">回合數</label><select id="rSel"><option value="3" selected>3 回合</option><option value="5">5 回合</option></select>',
+  readSettings:()=>({n:+document.getElementById('nSel').value, r:+document.getElementById('rSel').value}),
+  init(players, set){ return { n:set.n, round:0, rounds:set.r, stage:'pre', board:null, prog:{}, score:Object.fromEntries(players.map(p=>[p.id,0])), win:null, moves:0 }; },
+  start(s, ctx){ ctx.later(1000, st=>this._next(st, ctx)); },
+  _next(s, ctx){ s.round++; s.board=shuffled(s.n); s.stage='play'; s.win=null; s.prog=Object.fromEntries(s.players.map(p=>[p.id,solvedCount(s.board)])); s._t0=Date.now(); const r=s.round;
+    ctx.later(s.n===3?180000:400000, st=>{ if(st.round===r && st.stage==='play'){ st.stage='res'; this._after(st, ctx); } }); },
+  _after(s, ctx){ const r=s.round; ctx.later(3000, st=>{ if(st.round!==r) return;
+    if(st.round>=st.rounds){ const m=Math.max(...Object.values(st.score)); st.phase='ended'; st.winners=Object.keys(st.score).filter(k=>st.score[k]===m); if(st.winners.length===st.players.length) st.draw=true; return; }
+    this._next(st, ctx); }); },
+  action(s, pid, a, ctx){ if(s.stage!=='play' || a.r!==s.round) return;
+    if(a.t==='prog'){ s.prog[pid]=Math.max(0,Math.min(s.n*s.n-1,+a.c|0)); return; }
+    if(a.t==='done'){ const b=a.b; if(!Array.isArray(b) || b.length!==s.n*s.n || [...b].sort((x,y)=>x-y).some((v,i)=>v!==i) || solvedCount(b)!==s.n*s.n-1) return;
+      s.prog[pid]=s.n*s.n-1; s.win=pid; s.score[pid]++; s.moves++; s.stage='res'; s.time=((Date.now()-s._t0)/1000).toFixed(1); this._after(s, ctx); } },
+  react(s, me, lv){ if(s.stage!=='play') return null; const N=s.n*s.n-1, k='_bt'+me+'_'+s.round;
+    if(s[k]==null){ s[k]=(s.n===3?[75,48,30]:[240,160,100])[lv]*(0.75+Math.random()*0.5); s[k+'T']=s[k]; }
+    const total=s[k+'T'], chunk=Math.min(s[k], 2.5+Math.random()*2); s[k]-=chunk;
+    if(s[k]<=0.01) return {delay:chunk*1000, a:{t:'done', r:s.round, b:[...Array(s.n*s.n).keys()].map(i=>(i+1)%(s.n*s.n))}};
+    return {delay:chunk*1000, a:{t:'prog', r:s.round, c:Math.min(N-1, Math.round(N*(1-s[k]/total)*0.9))}}; },
+  tag:(s,p)=> s.score ? s.score[p.id]+' 分' : '',
+  render({state:s, myId, send, area, nameOf}){
+    if(s.phase!=='playing'){ area.innerHTML=''; return; }
+    if(!s.board){ area.innerHTML='<div class="center" style="padding:40px;font-size:20px">🧩 準備拼圖…</div>'; return '準備開始…'; }
+    const n=s.n, N=n*n;
+    if(area._r!==s.round){ area._r=s.round; area._b=[...s.board]; area._mv=0;
+      area.innerHTML=`<div class="center muted" id="hd"></div><div class="pz" id="pz" style="grid-template-columns:repeat(${n},1fr)"></div><div class="center muted" id="mv" style="margin:6px 0"></div><div class="prog" id="pg"></div>`;
+      const pz=area.querySelector('#pz');
+      pz.onpointerdown=e=>{ e.preventDefault(); const st=area._s; if(st.stage!=='play' || area._done) return; const t=e.target.closest('[data-i]'); if(!t) return;
+        const i=+t.dataset.i, b=area._b, e0=b.indexOf(0), r=Math.floor(i/n), c=i%n, er=Math.floor(e0/n), ec=e0%n;
+        let moved=false;
+        if(r===er && c!==ec){ const d=c<ec?-1:1; for(let k=e0;k!==i;k+=d){ b[k]=b[k+d]; } b[i]=0; moved=true; }
+        else if(c===ec && r!==er){ const d=r<er?-n:n; for(let k=e0;k!==i;k+=d){ b[k]=b[k+d]; } b[i]=0; moved=true; }
+        if(!moved) return; area._mv++; draw();
+        const sc=solvedCount(b); if(sc===N-1){ area._done=true; send({t:'done', r:st.round, b:[...b]}); } else if(sc!==area._lastP){ area._lastP=sc; send({t:'prog', r:st.round, c:sc}); } };
+      area._done=false; area._lastP=-1; }
+    area._s=s;
+    const draw=()=>{ const b=area._b; area.querySelector('#pz').innerHTML=b.map((v,i)=>v?`<div data-i="${i}" class="${v===i+1?'ok':''}">${v}</div>`:`<div class="e" data-i="${i}"></div>`).join(''); area.querySelector('#mv').textContent=`已移動 ${area._mv} 步`; };
+    if(!area.querySelector('#pz').children.length) draw();
+    area.querySelector('#hd').textContent=`第 ${s.round} / ${s.rounds} 回合`+(s.stage==='res'?(s.win?`・${nameOf(s.win)} 最先拼好（${s.time} 秒）`:'・時間到'):'');
+    area.querySelector('#pg').innerHTML=s.players.map(p=>`<div><span class="nm">${esc(nameOf(p.id))}</span><span class="bg"><i style="width:${(s.prog[p.id]||0)/(N-1)*100}%"></i></span>${s.win===p.id?'🏆':''}</div>`).join('');
+    return s.stage==='res' ? (s.win===myId?'🏆 你最快！+1':'下一回合準備中…') : area._done ? '✅ 拼好了！' : '🧩 快拼！';
+  }
+});
+</script></body></html>

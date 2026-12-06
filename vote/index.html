@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/common.js?v=30"></script>
+<style>
+.qq{background:#0f172a;border-radius:14px;padding:16px;text-align:center;font-size:22px;font-weight:900;line-height:1.5;margin-bottom:10px}
+.vb{display:grid;grid-template-columns:1fr 1fr;gap:8px} .vb button{margin:0}
+.bars div{display:flex;align-items:center;gap:8px;margin:6px 0} .bars .nm{min-width:80px;text-align:right} .bars .b{height:22px;border-radius:6px;background:var(--accent);min-width:4px} .bars .top{background:#facc15}
+</style></head><body><script>
+const QS=['誰最可能睡過頭遲到？','誰最可能半夜偷吃宵夜？','誰最適合當團購主揪？','誰最可能中樂透？','誰最會講冷笑話？','誰最可能在 KTV 霸占麥克風？','誰最容易迷路？','誰最可能忘記帶鑰匙？','誰最會殺價？','誰最可能突然去環島？',
+'誰手機電量最常低於 10%？','誰最可能養超多寵物？','誰最可能變成網紅？','誰最會安慰人？','誰最可能吃到飽吃到最後一個走？','誰最怕鬼？','誰最可能在群組已讀不回？','誰最會拍照？','誰最可能一秒入睡？','誰最可能當上老闆？',
+'誰最可能為了排隊美食等兩小時？','誰最會亂買沒用的東西？','誰最可能把秘密說出去？','誰最適合當主持人？','誰最可能在海邊曬成黑炭？','誰最會做菜？','誰最可能玩遊戲玩到天亮？','誰最常說「我快到了」其實還沒出門？','誰最可能去參加歌唱比賽？','誰最可能哭著看完卡通？',
+'誰最有可能穿睡衣出門？','誰最可能存最多錢？','誰最常忘記別人的名字？','誰最可能在爬山時第一個喊累？','誰最會記仇？','誰最可能被詐騙電話騙？','誰最可能一個人出國自助旅行？','誰最適合當班長？','誰最可能在婚禮上哭？','誰最可能把房間弄得最亂？'];
+startApp({ id:'vote', noLocal:true, title:'投票大家說', icon:'🗳️', minPlayers:3, maxPlayers:12, maxBots:6, defBots:3,
+  rule:'每回合出現一個問題，例如「誰最可能睡過頭遲到？」，大家<b>匿名投票</b>選一個人（可以投自己）。<br>公布結果後，<b>有投給最高票那個人的</b>都得 1 分（猜中大家的想法）。玩完所有題目，分數最高的人最懂大家！',
+  settingsHtml:'<label class="muted">題數</label><select id="rSel"><option value="5">5 題</option><option value="8" selected>8 題</option><option value="12">12 題</option></select>',
+  readSettings:()=>({r:+document.getElementById('rSel').value}),
+  init(players, set){ const qs=[...QS].sort(()=>Math.random()-.5).slice(0,set.r);
+    return { qs, qi:0, stage:'vote', _v:{}, voted:[], res:null, score:Object.fromEntries(players.map(p=>[p.id,0])), titles:[], moves:0 }; },
+  action(s, pid, a, ctx){
+    if(a.t==='vote' && s.stage==='vote' && !s.voted.includes(pid) && s.players.some(p=>p.id===a.to)){ s._v[pid]=a.to; s.voted.push(pid); s.moves++;
+      if(s.voted.length<s.players.length) return;
+      const cnt={}; for(const v of Object.values(s._v)) cnt[v]=(cnt[v]||0)+1; const mx=Math.max(...Object.values(cnt)), top=Object.keys(cnt).filter(k=>cnt[k]===mx);
+      for(const [p,v] of Object.entries(s._v)) if(top.includes(v)) s.score[p]++;
+      s.res={cnt, top}; s.titles.push({q:s.qs[s.qi], top}); s.stage='res'; return; }
+    if(a.t==='next' && s.stage==='res'){ s.qi++; if(s.qi>=s.qs.length){ const m=Math.max(...Object.values(s.score)); s.phase='ended'; s.winners=Object.keys(s.score).filter(k=>s.score[k]===m); if(s.winners.length===s.players.length) s.draw=true; return; }
+      s.stage='vote'; s._v={}; s.voted=[]; s.res=null; }
+  },
+  ai(s){ return s.stage==='res' ? {t:'next'} : null; },
+  botDelay:()=>2600,
+  react(s, me){ if(s.stage!=='vote' || s.voted.includes(me)) return null; const ids=s.players.map(p=>p.id);
+    const cnt={}; for(const v of Object.values(s._v)) cnt[v]=(cnt[v]||0)+1; const pool=ids.flatMap(id=>Array(1+(cnt[id]||0)*2).fill(id));
+    return { delay:1500+Math.random()*3000, a:{t:'vote', to:pool[Math.floor(Math.random()*pool.length)]} }; },
+  tag:(s,p)=> s.score ? `${s.score[p.id]} 分${s.stage==='vote'?(s.voted.includes(p.id)?'・已投':'・投票中'):''}` : '',
+  endNote:(s,nameOf)=> s.titles?.length ? '<div class="muted" style="font-size:15px;margin-top:8px;text-align:left">'+s.titles.map(t=>`${esc(t.q.replace(/？$/,''))}：<b>${esc(t.top.map(nameOf).join('、'))}</b>`).join('<br>')+'</div>' : '',
+  render({state:s, myId, myTurn, send, area, nameOf}){
+    if(s.phase!=='playing'){ area.innerHTML=''; return; }
+    let h=`<div class="center muted">第 ${s.qi+1} / ${s.qs.length} 題</div><div class="qq">${esc(s.qs[s.qi])}</div>`;
+    if(s.stage==='vote'){ h+= s.voted.includes(myId) ? `<div class="center" style="font-size:18px">✅ 已投票，等其他人（${s.voted.length}/${s.players.length}）</div>`
+        : `<div class="vb">${s.players.map(p=>`<button class="secondary" data-v="${p.id}">${esc(nameOf(p.id))}${p.id===myId?'（我）':''}</button>`).join('')}</div>`; }
+    else { const mx=Math.max(...Object.values(s.res.cnt));
+      h+=`<div class="center" style="font-size:20px;margin-bottom:6px">👑 ${s.res.top.map(x=>esc(nameOf(x))).join('、')}</div><div class="bars">${s.players.map(p=>({p,n:s.res.cnt[p.id]||0})).sort((a,b)=>b.n-a.n).map(({p,n})=>`<div><span class="nm">${esc(nameOf(p.id))}</span><span class="b ${s.res.top.includes(p.id)?'top':''}" style="width:${n/mx*60}%"></span><span>${n} 票</span></div>`).join('')}</div>
+        <div class="center muted" style="margin-top:6px">有投給最高票的人 +1 分</div>${myTurn?'<button id="nx" style="margin-top:10px">下一題 ▶</button>':''}`; }
+    area.innerHTML=h;
+    area.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>send({t:'vote', to:b.dataset.v}));
+    const nx=area.querySelector('#nx'); if(nx) nx.onclick=()=>send({t:'next'});
+    return s.stage==='vote' ? (s.voted.includes(myId)?'等其他人投票…':'🗳️ 選一個人') : myTurn ? '👉 按「下一題」繼續' : '等 '+esc(nameOf(s.players[s.turn].id))+' 按下一題';
+  }
+});
+</script></body></html>

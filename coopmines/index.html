@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作踩地雷</title><link rel="icon" href="../img/icons/coopmines.webp">
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script>
+<style>
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .lv button{margin:0;background:#334155} .lv button.on{background:var(--accent)}
+.bar{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:17px;margin:4px 2px 8px;white-space:nowrap}
+.bd{display:grid;gap:3px;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.bd div{aspect-ratio:1;border-radius:6px;background:linear-gradient(#64748b,#475569);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:min(5vw,22px);cursor:pointer}
+.bd div.o{background:#e2e8f0;cursor:default} .bd div.x{background:#fecaca}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px} .mode button{margin:0;background:#334155} .mode button.on{background:var(--accent)}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:50} .ov .card{text-align:center;max-width:340px} .ov b.big{font-size:56px;color:#facc15;display:block}
+</style></head><body>
+<div class="wrap">
+  <div class="topnav"><a href="../">← 遊戲選單</a></div>
+  <h1 class="gh"><img src="../img/icons/coopmines.webp" alt="" onerror="this.replaceWith('💣')"> 合作踩地雷</h1>
+  <div class="card" id="setup">
+    <p class="center" style="line-height:1.75">📱 大家圍著<b>同一支手機</b>一起解！<br>點格子翻開，數字代表周圍 8 格有幾顆地雷。<b>長按</b>（或切到🚩模式）插旗。<br>大家有 <b>3 條命</b>，踩到地雷扣一條命但可以繼續。把所有安全的格子翻完就過關，看能連過幾關！</p>
+    <div class="lv" id="lv"><button data-l="0">😊 輕鬆</button><button data-l="1" class="on">😐 普通</button><button data-l="2">😈 瘋狂</button></div>
+    <button id="go">▶ 開始</button>
+    <div class="center muted" id="best" style="margin-top:8px"></div>
+  </div>
+  <div id="play" class="hidden">
+    <div class="bar"><span id="lvl"></span><span id="hp"></span><span>⭐ <span id="sc">0</span></span></div>
+    <div class="center muted" id="info" style="margin-bottom:6px"></div>
+    <div class="bd" id="bd"></div>
+    <div class="mode"><button id="mOpen" class="on">👆 翻開</button><button id="mFlag">🚩 插旗</button></div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id); let diff=1;
+const SZ=[[8,8,8],[9,11,16],[10,13,24]];
+const bestKey=()=>'cmBest'+diff, best=()=>{ try{ return +localStorage.getItem(bestKey())||0; }catch(e){ return 0; } };
+const showBest=()=>$('best').textContent=`最高紀錄（這個難度）：${best()} 分`; showBest();
+$('lv').querySelectorAll('button').forEach(b=>b.onclick=()=>{ diff=+b.dataset.l; $('lv').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); showBest(); });
+let ac; const snd=(f,d=.07,type='sine')=>{ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(), v=ac.createGain(); o.type=type; o.frequency.value=f; o.connect(v); v.connect(ac.destination); v.gain.setValueAtTime(.1,ac.currentTime); v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d); o.start(); o.stop(ac.currentTime+d); }catch(e){} };
+let G=null, flagMode=false, tick=null;
+$('mOpen').onclick=()=>{ flagMode=false; $('mOpen').classList.add('on'); $('mFlag').classList.remove('on'); };
+$('mFlag').onclick=()=>{ flagMode=true; $('mFlag').classList.add('on'); $('mOpen').classList.remove('on'); };
+function start(){ G={level:0, score:0, lives:3}; $('setup').classList.add('hidden'); $('play').classList.remove('hidden'); next(); }
+function next(){ G.level++; const [w,h,m]=SZ[diff]; G.w=w; G.h=h+Math.min(3,G.level-1); G.m=Math.min(Math.floor(G.w*G.h*0.28), m+(G.level-1)*3); G.mine=null; G.open=new Set(); G.flag=new Set(); G.boom=new Set(); G.t0=Date.now(); G.busy=false;
+  $('bd').style.gridTemplateColumns=`repeat(${G.w},1fr)`; $('bd').innerHTML=Array.from({length:G.w*G.h},(_,i)=>`<div data-i="${i}"></div>`).join(''); draw();
+  clearInterval(tick); tick=setInterval(()=>{ if(!G.busy) $('info').textContent=`💣 ${G.m} 顆・🚩 ${G.flag.size}・⏱ ${Math.floor((Date.now()-G.t0)/1000)} 秒`; },500); }
+const nb=i=>{ const x=i%G.w, y=Math.floor(i/G.w), r=[]; for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ if(!dx&&!dy) continue; const X=x+dx, Y=y+dy; if(X>=0&&Y>=0&&X<G.w&&Y<G.h) r.push(Y*G.w+X); } return r; };
+function plant(safe){ const ban=new Set([safe,...nb(safe)]), cells=[...Array(G.w*G.h).keys()].filter(i=>!ban.has(i)).sort(()=>Math.random()-.5); G.mine=new Set(cells.slice(0,G.m)); }
+const cnt=i=>nb(i).filter(j=>G.mine.has(j)).length;
+function open(i){ if(G.open.has(i)||G.flag.has(i)) return; if(!G.mine) plant(i);
+  if(G.mine.has(i)){ G.boom.add(i); G.open.add(i); G.lives--; snd(110,.35,'sawtooth'); if(navigator.vibrate) navigator.vibrate(150); draw(); if(G.lives<=0) return over(); return; }
+  const st=[i]; while(st.length){ const k=st.pop(); if(G.open.has(k)||G.flag.has(k)) continue; G.open.add(k); if(!cnt(k)) for(const j of nb(k)) if(!G.open.has(j)&&!G.mine.has(j)) st.push(j); }
+  snd(600,.04); G.score+=0; draw(); check(); }
+function check(){ const safe=G.w*G.h-G.m; const opened=[...G.open].filter(i=>!G.mine.has(i)).length; if(opened<safe) return;
+  G.busy=true; clearInterval(tick); const sec=Math.floor((Date.now()-G.t0)/1000), bonus=Math.max(10, 120+G.level*20-sec); G.score+=bonus; snd(1200,.3); draw();
+  pop(`<div style="font-size:40px">🎉</div><h2>第 ${G.level} 關完成！</h2><div>用了 ${sec} 秒・+${bonus} 分</div><button id="nx" style="margin-top:12px">下一關 ▶</button>`, ()=>{ $('nx').onclick=()=>{ closePop(); next(); }; }); }
+function draw(){ const els=$('bd').children; for(let i=0;i<els.length;i++){ const d=els[i];
+    if(G.open.has(i)){ d.className='o'+(G.boom.has(i)?' x':''); if(G.boom.has(i)) d.textContent='💥'; else { const c=cnt(i); d.textContent=c||''; d.style.color=['','#2563eb','#16a34a','#dc2626','#7c3aed','#b45309','#0891b2','#111','#666'][c]; } }
+    else { d.className=''; d.textContent=G.flag.has(i)?'🚩':''; } }
+  $('lvl').textContent=`第 ${G.level} 關`; $('hp').textContent='❤️'.repeat(Math.max(0,G.lives))+'🖤'.repeat(3-Math.max(0,G.lives)); $('sc').textContent=G.score; }
+function flag(i){ if(G.open.has(i)) return; if(G.flag.has(i)) G.flag.delete(i); else G.flag.add(i); snd(900,.04); if(navigator.vibrate) navigator.vibrate(30); draw(); }
+// 多人同時點：每根手指各自判斷長按
+const press={};
+$('bd').addEventListener('touchstart',e=>{ e.preventDefault(); if(!G||G.busy) return; for(const t of e.changedTouches){ const el=document.elementFromPoint(t.clientX,t.clientY)?.closest('[data-i]'); if(!el) continue;
+  const i=+el.dataset.i, id=t.identifier; press[id]={i, done:false, tm:setTimeout(()=>{ press[id].done=true; flag(i); },420)}; } },{passive:false});
+const tEnd=e=>{ e.preventDefault(); for(const t of e.changedTouches){ const p=press[t.identifier]; if(!p) continue; clearTimeout(p.tm); delete press[t.identifier]; if(!p.done && !G.busy) flagMode?flag(p.i):open(p.i); } };
+$('bd').addEventListener('touchend',tEnd,{passive:false}); $('bd').addEventListener('touchcancel',e=>{ for(const t of e.changedTouches){ const p=press[t.identifier]; if(p){ clearTimeout(p.tm); delete press[t.identifier]; } } });
+$('bd').addEventListener('mousedown',e=>{ if(!G||G.busy) return; const el=e.target.closest('[data-i]'); if(!el) return; const i=+el.dataset.i; if(e.button===2||flagMode) flag(i); else open(i); });
+$('bd').addEventListener('contextmenu',e=>e.preventDefault());
+function over(){ G.busy=true; clearInterval(tick); for(const i of G.mine) if(!G.open.has(i)){ G.open.add(i); } draw(); [...G.mine].forEach(i=>{ const d=$('bd').children[i]; if(!G.boom.has(i)) d.textContent='💣'; });
+  const b=best(); try{ if(G.score>b) localStorage.setItem(bestKey(),G.score); }catch(e){}
+  setTimeout(()=>pop(`<div>💥 3 條命都用完了！</div><div style="margin-top:6px">闖到第 ${G.level} 關・團隊得分</div><b class="big">${G.score}</b><div>${G.score>b?'🎉 新紀錄！':'最高紀錄 '+b+' 分'}</div><div style="display:flex;gap:10px;margin-top:12px"><button id="again">▶ 再一場</button><button class="secondary" id="home">⚙ 換難度</button></div>`, ()=>{
+    $('again').onclick=()=>{ closePop(); start(); }; $('home').onclick=()=>{ closePop(); $('play').classList.add('hidden'); $('setup').classList.remove('hidden'); showBest(); }; }), 1500); }
+function pop(html, bind){ const o=document.createElement('div'); o.className='ov'; o.id='ov'; o.innerHTML=`<div class="card">${html}</div>`; document.body.appendChild(o); bind(); }
+function closePop(){ $('ov')?.remove(); }
+$('go').onclick=start;
+window.__cm={ get G(){ return G; }, open:i=>open(i) };
+</script></body></html>

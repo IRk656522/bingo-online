@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/common.js?v=30"></script>
+<style>
+.room{position:relative;height:min(58vh,420px);border-radius:18px;background:radial-gradient(circle,#fde68a,#d97706);overflow:hidden;touch-action:manipulation;user-select:none}
+.room .ch{position:absolute;transform:translate(-50%,-50%);width:74px;height:74px;border-radius:50%;background:#fff8;border:3px solid #fff;font-size:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.room .ch.tk{background:#0005;border-color:#0000;cursor:default} .room .ch small{position:absolute;bottom:-20px;font-size:13px;font-weight:800;color:#111;white-space:nowrap;background:#fffc;border-radius:6px;padding:0 4px}
+.room .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:28px;font-weight:900;color:#78350f;text-align:center;pointer-events:none}
+@keyframes dance{0%{transform:rotate(-12deg) translateY(0)}50%{transform:rotate(12deg) translateY(-12px)}100%{transform:rotate(-12deg) translateY(0)}}
+.dancer{display:inline-block;animation:dance .5s infinite;font-size:56px}
+</style></head><body><script>
+let AC, musicT=null, musicOn=false;
+function music(on){ if(on===musicOn) return; musicOn=on; clearInterval(musicT); if(!on) return;
+  const N=[523,587,659,698,784,698,659,587,523,659,784,1047,784,659,587,523]; let i=0;
+  musicT=setInterval(()=>{ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); const o=AC.createOscillator(), v=AC.createGain(); o.type='square'; o.frequency.value=N[i++%N.length]; o.connect(v); v.connect(AC.destination); v.gain.setValueAtTime(.05,AC.currentTime); v.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.18); o.start(); o.stop(AC.currentTime+.2); }catch(e){} },200); }
+startApp({ id:'chairs', noLocal:true, title:'搶椅子', icon:'🪑', minPlayers:2, maxPlayers:8, maxBots:6, defBots:3,
+  rule:'音樂響的時候大家等著，<b>音樂一停</b>，畫面上會突然出現椅子，椅子永遠<b>比人少一張</b>。快點一張空椅子坐下！沒搶到椅子的人<b>出局</b>，最後留下來的人獲勝！<br>⚠️ 音樂還沒停就亂點會被罰站 1 秒。',
+  init(players){ return { round:0, stage:'pre', alive:players.map(p=>p.id), chairs:[], seat:{}, out:null, moves:0, _ban:{} }; },
+  start(s, ctx){ ctx.later(1000, st=>this._next(st, ctx)); },
+  _next(s, ctx){ s.round++; s.stage='music'; s.chairs=[]; s.seat={}; s.out=null; s._ban={}; const r=s.round;
+    ctx.later(3000+Math.random()*5000, st=>{ if(st.round!==r) return; const n=st.alive.length-1, cs=[];
+      for(let k=0;k<400 && cs.length<n;k++){ const x=12+Math.random()*76, y=14+Math.random()*68; if(cs.every(c=>Math.hypot(c.x-x,(c.y-y)*0.8)>20)) cs.push({x,y}); }
+      while(cs.length<n) cs.push({x:12+Math.random()*76,y:14+Math.random()*68});
+      st.chairs=cs; st.stage='grab'; st._t0=Date.now();
+      ctx.later(4000, st2=>{ if(st2.round===r && st2.stage==='grab') this._end(st2, ctx); }); }); },
+  _end(s, ctx){ s.stage='res'; const sat=new Set(Object.values(s.seat)); const outs=s.alive.filter(id=>!sat.has(id));
+    s.out=outs; s.alive=s.alive.filter(id=>sat.has(id)); const r=s.round;
+    ctx.later(2400, st=>{ if(st.round!==r) return;
+      if(st.alive.length<=1){ st.phase='ended'; st.winners=st.alive.length?st.alive:outs; if(!st.alive.length && outs.length>1) st.draw=true; return; }
+      this._next(st, ctx); }); },
+  action(s, pid, a, ctx){ if(!s.alive.includes(pid)) return;
+    if(a.t==='tap' && s.stage==='music'){ s._ban[pid]=Date.now()+1000; return; }
+    if(a.t!=='sit' || s.stage!=='grab' || a.r!==s.round) return;
+    if((s._ban[pid]||0)>Date.now()) return;
+    const c=+a.c; if(!(c>=0 && c<s.chairs.length) || s.seat[c]!=null || Object.values(s.seat).includes(pid)) return;
+    s.seat[c]=pid; s.moves++; if(Object.keys(s.seat).length>=s.chairs.length) this._end(s, ctx); },
+  react(s, me, lv){ if(s.stage!=='grab' || !s.alive.includes(me) || Object.values(s.seat).includes(me)) return null;
+    const free=s.chairs.map((c,i)=>i).filter(i=>s.seat[i]==null); if(!free.length) return null;
+    return { delay:[950,650,430][lv]+Math.random()*[600,350,200][lv], a:{t:'sit', r:s.round, c:free[Math.floor(Math.random()*free.length)]} }; },
+  tag:(s,p)=> !s.alive ? '' : s.alive.includes(p.id) ? (Object.values(s.seat).includes(p.id)?'🪑 坐到了':'') : '❌ 出局',
+  render({state:s, myId, send, area, nameOf}){
+    music(s.phase==='playing' && s.stage==='music');
+    if(s.phase!=='playing'){ area.innerHTML=''; return; }
+    const alive=s.alive.includes(myId), mySeat=Object.values(s.seat).includes(myId);
+    let inner='';
+    if(s.stage==='pre') inner='<div class="msg">準備開始…</div>';
+    else if(s.stage==='music') inner=`<div class="msg"><span class="dancer">🎵💃🕺🎵</span><div>音樂播放中…</div><div style="font-size:16px">停下來就搶椅子！還剩 ${s.alive.length} 人</div></div>`;
+    else { inner=s.chairs.map((c,i)=>{ const who=s.seat[i]; return `<div class="ch ${who!=null?'tk':''}" data-c="${i}" style="left:${c.x}%;top:${c.y}%">${who!=null?'🧍':'🪑'}${who!=null?`<small>${esc(nameOf(who))}</small>`:''}</div>`; }).join('');
+      if(s.stage==='res') inner+=`<div class="msg" style="background:#0006;color:#fff">${s.out.length?'❌ '+s.out.map(x=>esc(nameOf(x))).join('、')+' 出局！':'大家都坐到了'}</div>`; }
+    area.innerHTML=`<div class="center muted" style="margin-bottom:8px">第 ${Math.max(1,s.round)} 輪・椅子 ${Math.max(0,s.alive.length-1)} 張</div><div class="room">${inner}</div>`;
+    const room=area.querySelector('.room');
+    room.onpointerdown=e=>{ e.preventDefault(); if(!alive) return; const ch=e.target.closest('[data-c]');
+      if(s.stage==='music'){ if(area._ban>performance.now()) return; area._ban=performance.now()+1000; send({t:'tap'}); room.insertAdjacentHTML('beforeend','<div class="msg" style="color:#b91c1c">😣 罰站 1 秒！</div>'); return; }
+      if(s.stage==='grab' && ch && !mySeat && !(area._ban>performance.now())) send({t:'sit', r:s.round, c:+ch.dataset.c}); };
+    if(!alive) return '❌ 你出局了，觀戰中';
+    return s.stage==='music' ? '🎵 等音樂停…' : s.stage==='grab' ? (mySeat?'🪑 坐到了！':'⚡ 快搶椅子！') : s.stage==='res' ? '下一輪…' : '準備…';
+  }
+});
+</script></body></html>

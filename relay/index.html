@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/common.js?v=30"></script>
+<style>
+.cv{width:100%;aspect-ratio:1;background:#fff;border-radius:12px;touch-action:none;display:block;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0} .tools .c{width:34px;height:34px;border-radius:50%;border:3px solid #334155;cursor:pointer;padding:0;margin:0}
+.tools .c.on{border-color:#facc15} .tools button.s{width:auto;margin:0;padding:6px 12px;font-size:15px}
+.prompt{text-align:center;background:#0f172a;border-radius:12px;padding:10px;margin-bottom:8px;font-size:18px} .prompt b{color:#facc15;font-size:28px;display:block}
+.chain{display:grid;gap:10px} .chain .it{background:#0f172a;border-radius:12px;padding:10px;text-align:center} .chain .it .who{color:var(--muted);font-size:13px;margin-bottom:4px}
+.chain .it b{font-size:24px;color:#facc15} .chain canvas{width:100%;max-width:300px;aspect-ratio:1;background:#fff;border-radius:10px}
+.row{display:flex;gap:8px} .row input{margin:0} .row button{margin:0;width:90px}
+</style></head><body><script>
+const C=(cx,cy,r,a0=0,a1=360,n=28)=>{ const p=[]; for(let i=0;i<=n;i++){ const a=(a0+(a1-a0)*i/n)*Math.PI/180; p.push(Math.round(cx+r*Math.cos(a)),Math.round(cy+r*Math.sin(a))); } return p; };
+const L=(...xy)=>xy;
+const LIB={
+ '太陽':[C(500,500,180),L(500,250,500,120),L(500,750,500,880),L(250,500,120,500),L(750,500,880,500),L(320,320,230,230),L(680,320,770,230),L(320,680,230,770),L(680,680,770,770)],
+ '房子':[L(250,500,250,850,750,850,750,500),L(200,520,500,220,800,520),L(440,850,440,680,560,680,560,850),L(300,560,400,560,400,640,300,640,300,560),L(620,330,620,220,690,220,690,400)],
+ '樹':[L(450,900,450,600,550,600,550,900),C(500,420,230),C(400,470,90,0,360,16),C(600,360,90,0,360,16)],
+ '魚':[C(450,500,250,30,330),L(666,375,850,300,850,700,666,625),C(330,450,25,0,360,10),C(480,520,140,-50,50,10)],
+ '貓':[C(500,560,250),L(290,420,300,180,420,330),L(580,330,700,180,710,420),C(410,520,25,0,360,10),C(590,520,25,0,360,10),L(480,600,500,620,520,600),L(250,620,80,580),L(250,660,80,700),L(750,620,920,580),L(750,660,920,700)],
+ '雨傘':[C(500,500,330,180,360),L(170,500,280,450,390,500,500,450,610,500,720,450,830,500),L(500,500,500,850),C(440,850,60,0,180,10)],
+ '蘋果':[C(420,560,220,60,300),C(580,560,220,-120,120),L(500,360,520,220),C(600,260,70,180,360,12)],
+ '汽車':[L(120,650,120,520,280,500,360,380,640,380,740,500,880,520,880,650,120,650),C(280,660,80),C(720,660,80),L(390,400,390,500),L(500,400,500,500),L(610,400,610,500)],
+ '花':[C(500,350,70),C(500,230,70,0,360,16),C(620,350,70,0,360,16),C(500,470,70,0,360,16),C(380,350,70,0,360,16),L(500,520,500,900),L(500,720,620,640),L(500,780,380,700)],
+ '愛心':[L(500,850,180,500,150,350,220,230,350,200,450,250,500,330,550,250,650,200,780,230,850,350,820,500,500,850)],
+ '星星':[L(500,120,590,390,880,390,650,560,740,840,500,670,260,840,350,560,120,390,410,390,500,120)],
+ '月亮':[C(500,500,320,60,300),C(640,500,250,108,252)],
+ '雪人':[C(500,700,220),C(500,350,140),C(450,320,15,0,360,8),C(550,320,15,0,360,8),L(500,360,600,380,500,390),L(300,600,150,500),L(700,600,850,500)],
+ '笑臉':[C(500,500,330),C(390,420,35,0,360,10),C(610,420,35,0,360,10),C(500,520,180,20,160,16)],
+ '眼鏡':[C(320,520,130),C(680,520,130),L(450,500,500,470,550,500),L(190,500,100,420),L(810,500,900,420)],
+ '杯子':[L(300,250,330,850,670,850,700,250),C(500,250,200,180,360,14),C(730,550,110,-90,90,12)],
+ '船':[L(150,600,850,600,720,780,280,780,150,600),L(500,600,500,150),L(500,170,750,500,500,500)],
+ '蛋糕':[L(220,500,220,850,780,850,780,500,220,500),L(220,650,780,650),L(350,500,350,380),L(500,500,500,380),L(650,500,650,380),L(350,330,350,370),L(500,330,500,370),L(650,330,650,370)]};
+const WORDS=[...Object.keys(LIB),'長頸鹿','大象','企鵝','兔子','蝴蝶','蛇','鳥','烏龜','螃蟹','章魚','手機','電視','電腦','時鐘','鉛筆','剪刀','書包','吉他','籃球','足球','雨','彩虹','山','火山','城堡','飛機','火車','腳踏車','火箭','冰淇淋','漢堡','披薩','西瓜','香蕉','葡萄','雞腿','珍珠奶茶','牙刷','帽子','襪子','鞋子','皇冠','鑰匙','燈泡','雨鞋','風箏','聖誕樹','南瓜','骷髏','機器人','鬼','外星人','恐龍','獨角獸','101大樓'];
+const COLS=['#111','#ef4444','#2563eb','#16a34a','#eab308','#a855f7','#f97316','#fff'];
+const T_DRAW=90, T_GUESS=40;
+function paint(cv, strokes){ const g=cv.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,1000,1000); g.lineCap='round'; g.lineJoin='round';
+  for(const k of strokes||[]){ g.strokeStyle=k.c; g.lineWidth=k.w; g.beginPath(); g.moveTo(k.p[0],k.p[1]); for(let i=2;i<k.p.length;i+=2) g.lineTo(k.p[i],k.p[i+1]); if(k.p.length===2) g.lineTo(k.p[0]+0.1,k.p[1]); g.stroke(); } }
+function cleanStrokes(a){ if(!Array.isArray(a)) return []; let tot=0; const out=[];
+  for(const k of a.slice(0,400)){ if(!k||!Array.isArray(k.p)||k.p.length<2) continue; const p=k.p.slice(0,1200).map(v=>Math.max(0,Math.min(1000,Math.round(+v)||0))); tot+=p.length; if(tot>16000) break;
+    out.push({c:COLS.includes(k.c)?k.c:'#111', w:Math.min(40,Math.max(3,+k.w||8)), p}); } return out; }
+startApp({ id:'relay', noLocal:true, title:'畫畫接龍', icon:'🖍️', minPlayers:3, maxPlayers:8, maxBots:6, defBots:3, minBots:2,
+  rule:'每個人拿到一個題目，<b>大家同時畫</b>。畫好後圖會傳給下一個人，他要<b>猜這是什麼</b>；猜的答案再傳給下一個人<b>照著畫</b>…一路「畫→猜→畫→猜」傳下去。<br>最後一起播放每一串，看題目最後變成什麼，通常會歪得很好笑 🤣（沒有輸贏，好笑就贏了）',
+  init(players){ const n=players.length, words=[...WORDS].sort(()=>Math.random()-.5).slice(0,n);
+    const chains=players.map((p,c)=>[{type:'word', by:p.id, text:words[c]}]);
+    const s={ players, n, steps:n%2?n-1:n, step:0, stage:'step', _chains:chains, _src:chains.map(()=>[]), done:[], moves:0, ri:0, shown:null };
+    this._assign(s); return s; },
+  _who(s,c,k){ return s.players[(c+k)%s.n].id; },
+  _assign(s){ s._priv={}; s.done=[]; const k=s.step, type=k%2===0?'draw':'guess';
+    for(let c=0;c<s.n;c++){ const pid=this._who(s,c,k), prev=s._chains[c][s._chains[c].length-1];
+      s._priv[pid]={ step:k, c, type, prompt: prev.type==='draw' ? {strokes:prev.strokes} : {text:prev.text} }; }
+    s.type=type; s.dur=type==='draw'?T_DRAW:T_GUESS; },
+  start(s, ctx){ this._timer(s, ctx); },
+  _timer(s, ctx){ const k=s.step; ctx.later((s.dur+5)*1000, st=>{ if(st.stage!=='step' || st.step!==k) return;
+    for(const p of st.players) if(!st.done.includes(p.id)) this._submit(st, p.id, st.type==='draw'?{t:'sub', strokes:[]}:{t:'sub', text:'（沒猜）'}, ctx); }); },
+  _submit(s, pid, a, ctx){ const P=s._priv[pid]; if(!P || s.done.includes(pid)) return;
+    const ch=s._chains[P.c];
+    if(P.type==='draw') ch.push({type:'draw', by:pid, strokes:cleanStrokes(a.strokes)});
+    else ch.push({type:'guess', by:pid, text:String(a.text||'').trim().slice(0,20)||'（沒猜）'});
+    if(a._src) s._src[P.c][ch.length-1]=a._src;
+    s.done.push(pid); s.moves++;
+    if(s.done.length<s.n) return;
+    s.step++; if(s.step>=s.steps){ s.stage='reveal'; s.ri=0; s._priv={}; s.shown=this._pub(s, 0); return; }
+    this._assign(s); this._timer(s, ctx); },
+  _pub(s, ri){ return s._chains[ri]; },
+  action(s, pid, a, ctx){
+    if(a.t==='sub' && s.stage==='step') return this._submit(s, pid, a, ctx);
+    if(a.t==='next' && s.stage==='reveal'){ if(s.ri+1>=s.n){ s.phase='ended'; s.winners=s.players.map(p=>p.id); s.draw=true; s.note='大家一起完成了 '+s.n+' 串接龍 🎉'; return; } s.ri++; s.shown=this._pub(s, s.ri); }
+  },
+  ai(s){ return s.stage==='reveal' ? {t:'next'} : null; },
+  botDelay:()=>6000,
+  react(s, me, lv){ if(s.stage!=='step' || s.done.includes(me)) return null; const P=s._priv[me], rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(P.type==='draw'){ const w=P.prompt.text, pic=LIB[w]; let strokes;
+      if(pic) strokes=pic.map(p=>({c:'#111', w:10, p:p.map(v=>v+Math.round((Math.random()-.5)*30))}));
+      else { const k=rnd(Object.keys(LIB)); strokes=LIB[k].map(p=>({c:'#2563eb', w:10, p})); return {delay:4000+Math.random()*5000, a:{t:'sub', strokes, _src:k}}; }
+      return {delay:4000+Math.random()*5000, a:{t:'sub', strokes, _src:w}}; }
+    const ch=s._chains[P.c], src=s._src[P.c][ch.length-1];
+    const text = src && Math.random()<[0.45,0.7,0.88][lv] ? src : rnd(WORDS);
+    return {delay:2500+Math.random()*4000, a:{t:'sub', text}}; },
+  tag:(s,p)=> s.stage==='step' ? (s.done?.includes(p.id)?'✅ 完成':(s.type==='draw'?'🖍️ 畫畫中':'🤔 猜題中')) : '',
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    if(s.phase!=='playing'){ area.innerHTML=''; return; }
+    if(s.stage==='reveal'){ if(area._key!=='r'+s.ri){ area._key='r'+s.ri;
+        const owner=s.shown[0].by;
+        area.innerHTML=`<div class="center muted">第 ${s.ri+1} / ${s.n} 串・${esc(nameOf(owner))} 的題目</div><div class="chain">${s.shown.map((e,i)=>`<div class="it"><div class="who">${i===0?'📝 題目':e.type==='draw'?'🖍️ '+esc(nameOf(e.by))+' 畫的':'🤔 '+esc(nameOf(e.by))+' 猜'}</div>${e.type==='draw'?`<canvas width="1000" height="1000" data-i="${i}"></canvas>`:`<b>${esc(e.text)}</b>`}</div>`).join('')}</div>
+          <div class="center" style="font-size:20px;margin:10px 0">${(()=>{ const last=[...s.shown].reverse().find(e=>e.type==='guess'); return !last?'':last.text===s.shown[0].text?'🎯 一路傳到最後都沒歪！':`「${esc(s.shown[0].text)}」→「${esc(last.text)}」🤣`; })()}</div><div id="nxw"></div>`;
+        area.querySelectorAll('canvas[data-i]').forEach(cv=>paint(cv, s.shown[+cv.dataset.i].strokes)); }
+      area.querySelector('#nxw').innerHTML = myTurn ? `<button id="nx">${s.ri+1>=s.n?'結束 🎉':'下一串 ▶'}</button>` : `<div class="center muted">等 ${esc(nameOf(s.players[s.turn].id))} 按下一串</div>`;
+      const nx=area.querySelector('#nx'); if(nx) nx.onclick=()=>send({t:'next'});
+      return '🎬 播放接龍結果';
+    }
+    const P=mine, key='s'+s.step;
+    if(s.done.includes(myId)){ area._key=key+'done'; area.innerHTML=`<div class="prompt">✅ 完成了！等其他人（${s.done.length}/${s.n}）</div>`; return '等其他人…'; }
+    if(!P) return;
+    if(area._key!==key){ area._key=key; area._t0=performance.now(); area._sent=false;
+      if(P.type==='draw'){
+        area.innerHTML=`<div class="prompt">${s.step===0?'你的題目是':'上一個人猜是'}<b>${esc(P.prompt.text)}</b>把它畫出來（不能寫字！）</div><canvas class="cv" width="1000" height="1000"></canvas>
+          <div class="tools">${COLS.map((c,i)=>`<button class="c ${i===0?'on':''}" data-c="${c}" style="background:${c}" title="${c==='#fff'?'橡皮擦':''}"></button>`).join('')}<button class="s secondary" id="un">↩ 復原</button><button class="s secondary" id="cl">🗑</button></div>
+          <button id="ok">✅ 畫好了 <span id="tm"></span></button>`;
+        const cv=area.querySelector('.cv'); area._strokes=[]; area._col='#111'; let cur=null, tid=null;
+        const redraw=()=>paint(cv, cur?[...area._strokes,cur]:area._strokes); redraw();
+        const pt=t=>{ const r=cv.getBoundingClientRect(); return [Math.round((t.clientX-r.left)/r.width*1000), Math.round((t.clientY-r.top)/r.height*1000)]; };
+        const seg=(x0,y0,x1,y1)=>{ const g=cv.getContext('2d'); g.lineCap='round'; g.strokeStyle=cur.c; g.lineWidth=cur.w; g.beginPath(); g.moveTo(x0,y0); g.lineTo(x1+0.01,y1); g.stroke(); };
+        const st=([x,y])=>{ cur={c:area._col, w:area._col==='#fff'?36:10, p:[x,y]}; seg(x,y,x,y); };
+        const mv=([x,y])=>{ if(!cur) return; const n=cur.p.length; seg(cur.p[n-2],cur.p[n-1],x,y); cur.p.push(x,y); };
+        const en=()=>{ if(cur){ area._strokes.push(cur); cur=null; } };
+        cv.addEventListener('touchstart',e=>{ e.preventDefault(); if(cur) return; const t=e.changedTouches[0]; tid=t.identifier; st(pt(t)); },{passive:false});
+        cv.addEventListener('touchmove',e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===tid) mv(pt(t)); },{passive:false});
+        const te=e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===tid){ en(); tid=null; } }; cv.addEventListener('touchend',te,{passive:false}); cv.addEventListener('touchcancel',te,{passive:false});
+        let md=false; cv.addEventListener('mousedown',e=>{ md=true; st(pt(e)); }); addEventListener('mousemove',e=>{ if(md) mv(pt(e)); }); addEventListener('mouseup',()=>{ if(md){ md=false; en(); } });
+        area.querySelectorAll('.c').forEach(b=>b.onclick=()=>{ area._col=b.dataset.c; area.querySelectorAll('.c').forEach(x=>x.classList.toggle('on',x===b)); });
+        area.querySelector('#un').onclick=()=>{ area._strokes.pop(); redraw(); }; area.querySelector('#cl').onclick=()=>{ area._strokes=[]; redraw(); };
+        area._submit=()=>{ if(area._sent) return; area._sent=true; en(); send({t:'sub', strokes:area._strokes}); };
+        area.querySelector('#ok').onclick=area._submit;
+      } else {
+        area.innerHTML=`<div class="prompt">🤔 上一個人畫了什麼？</div><canvas class="cv" width="1000" height="1000"></canvas><div class="row" style="margin-top:10px"><input id="gi" maxlength="20" placeholder="輸入你的答案"><button id="ok">送出</button></div><div class="center muted" id="tm" style="margin-top:6px"></div>`;
+        paint(area.querySelector('.cv'), P.prompt.strokes);
+        const gi=area.querySelector('#gi'); area._submit=()=>{ if(area._sent) return; area._sent=true; send({t:'sub', text:gi.value.trim()||'（沒猜）'}); };
+        area.querySelector('#ok').onclick=()=>{ if(gi.value.trim()) area._submit(); }; gi.onkeydown=e=>{ if(e.key==='Enter' && gi.value.trim()) area._submit(); };
+      }
+      clearInterval(area._tick); area._tick=setInterval(()=>{ const left=Math.ceil(s.dur-(performance.now()-area._t0)/1000), tm=area.querySelector('#tm');
+        if(!tm || area._key!==key){ clearInterval(area._tick); return; } tm.textContent=`⏱ ${Math.max(0,left)}`; if(left<=0){ clearInterval(area._tick); area._submit(); } },500);
+    }
+    return P.type==='draw' ? `🖍️ 第 ${s.step+1}/${s.steps} 棒：畫畫` : `🤔 第 ${s.step+1}/${s.steps} 棒：猜猜看`;
+  }
+});
+</script></body></html>

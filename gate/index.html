@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>合作遊戲</title><link rel="icon" href="../img/icons/gate.webp">
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/coop.js?v=30"></script>
+</head><body><script>
+const GC=[['#ef4444','紅'],['#3b82f6','藍'],['#eab308','黃'],['#22c55e','綠']];
+coopGame({ id:'gate', title:'合力開門', icon:'🚪', lives:5, needMulti:true,
+  rule:'小人一直往前跑，前面會有<b>彩色的門</b>。門上有哪些顏色，大家就要<b>同時按住下面那些顏色的按鈕</b>，門才會打開！<br>⚠️ 多按了沒要求的顏色也不行。門撞上來時按錯就扣一顆 ❤️。越後面門越快、要按的顏色越多！',
+  init(G){ G.K=[2,3,4][G.diff]; G.gates=[]; G.dist=0; G.next=0; G.run=0; },
+  _btn(G,i){ const top=G.H*0.62, h=G.H*0.36, w=(G.W-10*(G.K+1))/G.K; return [10+i*(w+10), top, w, h]; },
+  _held(G){ const s=new Set(); for(const t of Object.values(G.touches)) for(let i=0;i<G.K;i++){ const [x,y,w,h]=this._btn(G,i); if(t.x>=x&&t.x<=x+w&&t.y>=y&&t.y<=y+h) s.add(i); } return s; },
+  update(G,dt){ const sp=(110+G.t*2.2)*G.lv; G.run+=dt*8; const rx=G.W*0.2;
+    G.next-=sp*dt; if(G.next<=0){ const maxN=Math.min(G.K, 1+Math.floor(G.t/18)), n=1+Math.floor(Math.random()*maxN), need=[...Array(G.K).keys()].sort(()=>Math.random()-.5).slice(0,n).sort();
+      G.gates.push({x:G.W+30, need, open:0, done:false}); G.next=Math.max(G.W*0.55, G.W*1.05-G.t*3); }
+    const held=this._held(G);
+    for(const g of G.gates){ g.x-=sp*dt; if(g.open) g.open=Math.min(1,g.open+dt*4);
+      if(!g.done && g.x<=rx+26){ g.done=true; const ok=g.need.length===held.size && g.need.every(i=>held.has(i));
+        if(ok){ g.open=0.01; G.add(g.need.length, rx+40, G.H*0.2); G.snd(600+g.need.length*150,.12,'sine'); } else { g.broke=true; G.burst(rx+30,G.H*0.35,['#78350f','#a16207','#fff']); G.hurt(rx,G.H*0.15,'撞門了！'); } } }
+    G.gates=G.gates.filter(g=>g.x>-60); },
+  draw(g,G){ const gr=g.createLinearGradient(0,0,0,G.H*0.6); gr.addColorStop(0,'#7dd3fc'); gr.addColorStop(1,'#e0f2fe'); g.fillStyle=gr; g.fillRect(0,0,G.W,G.H*0.6);
+    g.fillStyle='#65a30d'; g.fillRect(0,G.H*0.5,G.W,G.H*0.1); g.fillStyle='#1e293b'; g.fillRect(0,G.H*0.6,G.W,G.H*0.4);
+    const rx=G.W*0.2, gy=G.H*0.5; g.font='44px serif'; g.save(); g.translate(rx,gy-26+Math.abs(Math.sin(G.run))*-6); g.scale(-1,1); g.fillText('🏃',0,0); g.restore();
+    const held=this._held(G);
+    for(const gt of G.gates){ if(gt.broke) continue; const h=G.H*0.42, top=gy-h, w=34, lift=gt.open*h; g.fillStyle='#78350f'; g.fillRect(gt.x-w/2-6,top-8,w+12,8);
+      g.save(); g.beginPath(); g.rect(gt.x-w/2-8,top,w+16,h); g.clip(); g.fillStyle='#a16207'; g.fillRect(gt.x-w/2,top-lift,w,h);
+      const bh=h/(gt.need.length+1); gt.need.forEach((ci,k)=>{ g.beginPath(); g.arc(gt.x,top-lift+bh*(k+1),13,0,7); g.fillStyle=GC[ci][0]; g.fill(); g.lineWidth=3; g.strokeStyle=held.has(ci)?'#fff':'#0006'; g.stroke(); });
+      g.restore(); }
+    for(let i=0;i<G.K;i++){ const [x,y,w,h]=this._btn(G,i), on=held.has(i); g.fillStyle=GC[i][0]; g.globalAlpha=on?1:0.45; g.beginPath(); g.roundRect(x,y,w,h,16); g.fill(); g.globalAlpha=1;
+      if(on){ g.lineWidth=5; g.strokeStyle='#fff'; g.stroke(); } g.fillStyle='#fff'; g.font='bold 26px sans-serif'; g.fillText(GC[i][1],x+w/2,y+h/2); g.font='14px sans-serif'; g.fillText(on?'按住中':'按住',x+w/2,y+h/2+28); }
+    const nx=G.gates.find(gt=>!gt.done); if(nx){ g.font='bold 15px sans-serif'; g.fillStyle='#0f172a'; g.fillText('下一道門：'+nx.need.map(i=>GC[i][1]).join('＋'),G.W/2,G.H*0.08+18); } }
+});
+</script></body></html>

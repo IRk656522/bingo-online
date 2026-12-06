@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/common.js?v=30"></script>
+<style>
+.nb{display:grid;grid-template-columns:repeat(6,1fr);gap:6px} .nb button{margin:0;height:50px;font-size:20px;font-weight:800;padding:0}
+.nb button.open{background:#1e293b;color:#475569} .nb button.boom{background:#7f1d1d} .nb button.mine{outline:3px solid #facc15}
+.nb button:disabled{cursor:default}
+.mybomb{text-align:center;background:#0f172a;border-radius:12px;padding:10px;margin-bottom:10px;font-size:18px} .mybomb b{color:#f87171;font-size:28px}
+</style></head><body><script>
+startApp({ id:'numbomb', privacy:true, localTurn:s=> s.stage==='pick' ? (s.players.find(p=>!p.bot && !s.picked.includes(p.id))||{}).id : s.players[s.turn].id,
+  title:'數字炸彈', icon:'💣', minPlayers:2, maxPlayers:6, maxBots:5, defBots:2,
+  rule:'開始時每個人<b>偷偷選一個數字當自己的炸彈</b>（別人看不到）。接著輪流翻開一個數字，<b>翻到別人的炸彈就爆炸出局</b>！自己的炸彈不能翻。<br>最後活下來的人獲勝，炸到別人的炸彈主人會很開心 😈',
+  init(players){ const n=players.length*5+5; return { n, stage:'pick', picked:[], _priv:Object.fromEntries(players.map(p=>[p.id,{bomb:null}])), opened:{}, alive:players.map(p=>p.id), log:[], moves:0 }; },
+  action(s, pid, a){
+    if(a.t==='pick' && s.stage==='pick' && !s.picked.includes(pid)){ const k=+a.k; if(!(k>=1 && k<=s.n)) return; s._priv[pid].bomb=k; s.picked.push(pid); s.moves++;
+      if(s.picked.length===s.players.length){ s.stage='play'; s.log.push('💣 炸彈都埋好了，開始翻！'); this._skip(s); } return; }
+    if(a.t!=='open' || s.stage!=='play' || s.players[s.turn].id!==pid) return;
+    const k=+a.k; if(!(k>=1&&k<=s.n) || s.opened[k] || s._priv[pid].bomb===k) return;
+    const owners=s.alive.filter(id=>id!==pid && s._priv[id].bomb===k), nm=id=>s.players.find(p=>p.id===id).name; s.moves++;
+    if(owners.length){ s.opened[k]={by:pid, boom:owners}; s.alive=s.alive.filter(x=>x!==pid); s.log.push(`💥 ${nm(pid)} 翻到 ${k}——是 ${owners.map(nm).join('、')} 的炸彈！出局`); }
+    else { s.opened[k]={by:pid}; s.log.push(`${nm(pid)} 翻了 ${k}，安全`); }
+    if(s.alive.length<=1){ s.phase='ended'; s.winners=s.alive; s.reveal=Object.fromEntries(s.players.map(p=>[p.id,s._priv[p.id].bomb])); return; }
+    this._skip(s, true); },
+  _skip(s, adv){ const n=s.players.length; for(let k=0;k<n*2;k++){ if(adv||k>0) s.turn=(s.turn+1)%n; const id=s.players[s.turn].id;
+      if(s.alive.includes(id) && this._can(s,id).length) return; adv=true; }
+    s.phase='ended'; s.winners=s.alive; s.note='沒有數字可以翻了，活著的人一起獲勝'; },
+  _can(s,id){ const r=[]; for(let k=1;k<=s.n;k++) if(!s.opened[k] && s._priv[id].bomb!==k) r.push(k); return r; },
+  ai(s, me, lv){ if(s.stage!=='play') return null; const c=this._can(s,me);
+    // 困難：避開「別人大概會挑的」數字？其實不知道，只能亂翻；但會優先翻別人翻過的鄰近數字
+    return {t:'open', k:c[Math.floor(Math.random()*c.length)]}; },
+  react(s, me){ if(s.stage!=='pick' || s.picked.includes(me)) return null; return {delay:800+Math.random()*1500, a:{t:'pick', k:1+Math.floor(Math.random()*s.n)}}; },
+  botDelay:()=>900+Math.random()*900,
+  tag:(s,p)=> !s.alive ? '' : !s.alive.includes(p.id) ? '💥 出局' : s.stage==='pick' ? (s.picked.includes(p.id)?'已埋好':'埋炸彈中') : '',
+  endNote:(s,nameOf)=> s.reveal ? '<div class="muted" style="margin-top:6px">'+Object.entries(s.reveal).map(([id,k])=>`${esc(nameOf(id))} 的炸彈：<b>${k}</b>`).join('<br>')+'</div>' : '',
+  render({state:s, mine, myId, myTurn, send, area, nameOf}){
+    const my=mine?.bomb, alive=s.alive.includes(myId);
+    let h='';
+    if(s.stage==='pick'){
+      h+= s.picked.includes(myId) ? `<div class="mybomb">你的炸彈：<b>${my}</b><br><span class="muted">等其他人埋炸彈（${s.picked.length}/${s.players.length}）</span></div>`
+        : `<div class="mybomb">🤫 偷偷選一個數字當<b style="font-size:20px">你的炸彈</b><br><span class="muted">別讓旁邊的人看到！</span></div>`;
+    } else h+=`<div class="mybomb">你的炸彈：<b>${my}</b>（你不能翻它）</div>`;
+    h+=`<div class="nb">${Array.from({length:s.n},(_,i)=>i+1).map(k=>{ const o=s.opened[k], isMine=k===my;
+      const can = s.stage==='pick' ? !s.picked.includes(myId) : (myTurn && !o && !isMine && alive);
+      return `<button class="${o?(o.boom?'boom':'open'):''} ${isMine&&s.stage==='play'?'mine':''} ${o?'':'secondary'}" data-k="${k}" ${can?'':'disabled'}>${o?.boom?'💥':k}</button>`; }).join('')}</div>`;
+    h+=`<div class="muted" style="margin-top:10px;font-size:14px">${s.log.slice(-4).reverse().map(esc).join('<br>')}</div>`;
+    area.innerHTML=h;
+    area.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{ if(b.disabled) return; send({t:s.stage==='pick'?'pick':'open', k:+b.dataset.k}); });
+    if(!alive) return '💥 你出局了';
+    return s.stage==='pick' ? (s.picked.includes(myId)?'等其他人…':'🤫 選你的炸彈') : myTurn ? '👉 輪到你翻一個數字' : null;
+  }
+});
+</script></body></html>

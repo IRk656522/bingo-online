@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script><script src="../common/common.js?v=30"></script>
+<style>
+.sq{min-height:min(34vh,230px);border-radius:18px;background:#f8fafc;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px}
+.sq .w{font-size:min(22vw,110px);font-weight:900;line-height:1.1} .sq .ins{font-size:20px;color:#0f172a;font-weight:800;margin-bottom:4px}
+.sq.dark{background:#334155;color:#fff;font-size:22px}
+.cbtn{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px} .cbtn button{margin:0;height:72px;font-size:26px;font-weight:900;color:#fff;text-shadow:0 2px 2px #0008}
+.cbtn button:disabled{opacity:.35}
+</style></head><body><script>
+const CL=[['紅','#ef4444'],['藍','#2563eb'],['綠','#16a34a'],['黃','#eab308'],['紫','#9333ea'],['黑','#111827'],['橘','#f97316']];
+startApp({ id:'stroop', noLocal:true, title:'顏色陷阱', icon:'🎨', minPlayers:2, maxPlayers:8, maxBots:5,
+  rule:'畫面會出現一個顏色字，例如用<b style="color:#2563eb">藍色</b>寫的「<b style="color:#2563eb">紅</b>」。上面會說這回合要點<b>「字的顏色」</b>還是<b>「字的意思」</b>，<b>最快點對的人得 1 分</b>！點錯扣 1 分，而且這回合不能再點。',
+  settingsHtml:'<label class="muted">回合數</label><select id="rSel"><option value="10" selected>10 回合</option><option value="15">15 回合</option><option value="20">20 回合</option></select>',
+  readSettings:()=>({r:+document.getElementById('rSel').value}),
+  init(players, set){ return { round:0, rounds:set.r, stage:'wait', score:Object.fromEntries(players.map(p=>[p.id,0])), q:null, out:[], win:null, moves:0 }; },
+  start(s, ctx){ ctx.later(1500, st=>this._next(st, ctx)); },
+  _next(s, ctx){ s.round++; s.stage='wait'; s.q=null; s.out=[]; s.win=null; const r=s.round;
+    ctx.later(900+Math.random()*900, st=>{ if(st.round!==r) return;
+      const n=Math.min(CL.length, 4+Math.floor(r/6)*2), idx=[...CL.keys()].sort(()=>Math.random()-.5).slice(0,Math.max(4,n%2?n-1:n)).slice(0,6);
+      let word=idx[Math.floor(Math.random()*idx.length)], ink=word; while(ink===word) ink=idx[Math.floor(Math.random()*idx.length)];
+      st.q={ word, ink, mode: Math.random()<0.6?'ink':'word', opts:idx.sort(()=>Math.random()-.5) }; st.stage='go';
+      ctx.later(4000, st2=>{ if(st2.round===r && st2.stage==='go') this._res(st2, ctx); }); }); },
+  _res(s, ctx){ s.stage='res'; const r=s.round;
+    ctx.later(1700, st=>{ if(st.round!==r) return;
+      if(st.round>=st.rounds){ const m=Math.max(...Object.values(st.score)); st.phase='ended'; st.winners=Object.keys(st.score).filter(k=>st.score[k]===m); if(st.winners.length===st.players.length) st.draw=true; return; }
+      this._next(st, ctx); }); },
+  action(s, pid, a, ctx){ if(a.t!=='pick' || s.stage!=='go' || a.r!==s.round || s.out.includes(pid)) return;
+    const ans = s.q.mode==='ink' ? s.q.ink : s.q.word; s.moves++;
+    if(+a.c===ans){ s.score[pid]++; s.win=pid; this._res(s, ctx); }
+    else { s.score[pid]--; s.out.push(pid); if(s.out.length>=s.players.length) this._res(s, ctx); } },
+  react(s, me, lv){ if(s.stage!=='go' || s.out.includes(me)) return null; const ans=s.q.mode==='ink'?s.q.ink:s.q.word;
+    const ok=Math.random()<[0.72,0.86,0.95][lv], wrong=s.q.mode==='ink'?s.q.word:s.q.ink;
+    return { delay:[1500,1050,750][lv]+Math.random()*[900,600,400][lv], a:{t:'pick', r:s.round, c: ok?ans:wrong} }; },
+  tag:(s,p)=> s.score ? s.score[p.id]+' 分' : '',
+  render({state:s, myId, send, area, nameOf}){
+    if(s.phase!=='playing'){ area.innerHTML=''; return; }
+    let top;
+    if(s.stage==='wait') top=`<div class="sq dark">準備…<br><span style="font-size:15px;opacity:.8">注意看是要點「顏色」還是「意思」</span></div>`;
+    else { const q=s.q, ans=q.mode==='ink'?q.ink:q.word;
+      top=`<div class="sq"><div class="ins">${q.mode==='ink'?'🎨 點「字的<u>顏色</u>」':'📖 點「字的<u>意思</u>」'}</div><div class="w" style="color:${CL[q.ink][1]}">${CL[q.word][0]}</div>
+        ${s.stage==='res'?`<div style="color:#0f172a;font-size:17px;font-weight:800">${s.win?(s.win===myId?'⚡ 你最快！+1':esc(nameOf(s.win))+' 搶到了！'):'沒人點對'}・答案是「${CL[ans][0]}」</div>`:''}</div>`; }
+    const opts=s.q?s.q.opts:[0,1,2,3], dis=s.stage!=='go'||s.out.includes(myId);
+    area.innerHTML=`<div class="center muted" style="margin-bottom:8px">第 ${Math.max(1,s.round)} / ${s.rounds} 回合</div>${top}
+      <div class="cbtn">${opts.map(i=>`<button data-c="${i}" style="background:${CL[i][1]}" ${dis?'disabled':''}>${CL[i][0]}</button>`).join('')}</div>`;
+    area.querySelectorAll('[data-c]').forEach(b=>b.onpointerdown=e=>{ e.preventDefault(); if(b.disabled) return; area.querySelectorAll('[data-c]').forEach(x=>x.disabled=true); send({t:'pick', r:s.round, c:+b.dataset.c}); });
+    return s.stage==='go' ? (s.out.includes(myId)?'😵 點錯了，等下一回合':'⚡ 快點！') : s.stage==='wait' ? '準備…' : '下一回合…';
+  }
+});
+</script></body></html>

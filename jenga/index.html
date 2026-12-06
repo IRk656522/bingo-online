@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>疊疊樂</title><link rel="icon" href="../img/icons/jenga.webp">
+<link rel="stylesheet" href="../common/common.css?v=30"><script src="../common/nozoom.js?v=30"></script>
+<style>
+.np{display:grid;grid-template-columns:repeat(4,1fr);gap:8px} .np button{margin:0;background:#334155} .np button.on{background:var(--accent)}
+.turn{text-align:center;font-size:22px;font-weight:900;margin:4px 0} .turn small{display:block;font-size:14px;color:var(--muted);font-weight:400}
+.stage{position:relative;height:min(64vh,560px);overflow:hidden;border-radius:16px;background:linear-gradient(#bae6fd,#e0f2fe 70%,#a16207 70%,#854d0e);touch-action:none;user-select:none;-webkit-user-select:none}
+.tower{position:absolute;left:50%;bottom:30%;width:min(62%,240px);transform-origin:50% 100%;display:flex;flex-direction:column-reverse}
+.ly{display:flex;justify-content:space-between;height:var(--bh);margin-top:1px}
+.bk{width:32.6%;height:100%;border-radius:3px;background:linear-gradient(#fcd34d,#d97706);box-shadow:inset 0 -2px 0 #92400e;transition:transform .05s}
+.ly.b .bk{background:linear-gradient(#fde68a,#f59e0b)} .bk.gone{visibility:hidden} .bk.lock{filter:brightness(.8)}
+.bk.sel{outline:3px solid #ef4444;z-index:2;position:relative}
+.meter{position:absolute;left:10px;top:10px;right:10px;height:12px;border-radius:6px;background:#0003;overflow:hidden} .meter i{display:block;height:100%;width:0;background:#22c55e}
+.hint{position:absolute;left:0;right:0;top:28px;text-align:center;font-weight:800;color:#0f172a;font-size:15px;pointer-events:none}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:50} .ov .card{text-align:center;max-width:340px}
+.fall{transition:transform 1.2s cubic-bezier(.5,0,.9,.6),opacity 1.2s}
+</style></head><body>
+<div class="wrap">
+  <div class="topnav"><a href="../">← 遊戲選單</a></div>
+  <h1 class="gh"><img src="../img/icons/jenga.webp" alt="" onerror="this.replaceWith('🧱')"> 疊疊樂</h1>
+  <div class="card" id="setup">
+    <p class="center" style="line-height:1.75">📱 一支手機<b>輪流傳</b>著玩！<br>輪到你時，按住一根積木<b>慢慢往旁邊滑</b>把它抽出來，抽出來的積木會自動疊到最上面。<br>抽太快塔會晃（上面的晃動條變紅就危險了），有些積木比較鬆比較好抽。<b>讓塔倒下的人就輸了！</b><br>最上面那層（和還沒疊滿的那層）不能抽。</p>
+    <label class="muted">幾個人玩？</label>
+    <div class="np" id="np"></div>
+    <button id="go" style="margin-top:12px">▶ 開始</button>
+    <div class="center muted" id="best" style="margin-top:8px"></div>
+  </div>
+  <div id="play" class="hidden">
+    <div class="turn" id="turn"></div>
+    <div class="stage" id="stage"><div class="meter"><i id="wm"></i></div><div class="hint" id="hint"></div><div class="tower" id="tower"></div></div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id); let NP=2;
+$('np').innerHTML=[2,3,4,5,6,7,8].map(n=>`<button data-n="${n}" class="${n===2?'on':''}">${n} 人</button>`).join('');
+$('np').querySelectorAll('button').forEach(b=>b.onclick=()=>{ NP=+b.dataset.n; $('np').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); });
+const best=()=>{ try{ return +localStorage.getItem('jengaBest')||0; }catch(e){ return 0; } }; $('best').textContent=`最高紀錄：塔撐過 ${best()} 次抽積木`;
+let ac; const snd=(f,d=.06,type='triangle',v0=.08)=>{ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(), v=ac.createGain(); o.type=type; o.frequency.value=f; o.connect(v); v.connect(ac.destination); v.gain.setValueAtTime(v0,ac.currentTime); v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d); o.start(); o.stop(ac.currentTime+d); }catch(e){} };
+let T=null;
+function start(){ const L=[]; for(let i=0;i<15;i++) L.push([0,1,2].map(()=>({in:true, loose:0.55+Math.random()*0.9}))); T={L, p:0, pulls:0, wob:0, sel:null, prog:0, dead:false};
+  $('setup').classList.add('hidden'); $('play').classList.remove('hidden'); build(); turnUI(); requestAnimationFrame(loop); }
+const topIdx=()=>T.L.length-1, full=l=>l.every(b=>b.in);
+function canPull(li){ const t=topIdx(); return full(T.L[t]) ? li<t : li<t-1; }
+function risk(li,bi){ const l=T.L[li], after=l.map((b,i)=>b.in && i!==bi); let r;
+  if(after[1] || (after[0]&&after[2])) r = bi===1 ? 0.8 : (after[0]||after[2]) && after[1] ? 1.1 : 1.5; else r=4.5;
+  if(!after[1] && !(after[0]&&after[2])) r=4.5; return r*l[bi].loose*(0.85+T.L.length*0.012); }
+function build(){ const tw=$('tower'), bh=Math.min(22, ($('stage').clientHeight*0.66)/(T.L.length+2)); tw.style.setProperty('--bh',bh+'px');
+  tw.innerHTML=T.L.map((l,li)=>`<div class="ly ${li%2?'b':''}">${l.map((b,bi)=>`<div class="bk ${b.in?'':'gone'} ${canPull(li)?'':'lock'}" data-l="${li}" data-b="${bi}"></div>`).join('')}</div>`).join(''); }
+function turnUI(){ $('turn').innerHTML=`👉 玩家 ${T.p+1} 的回合<small>已經抽了 ${T.pulls} 根・塔高 ${T.L.length} 層</small>`; $('hint').textContent='按住一根積木，慢慢往旁邊滑'; }
+let drag=null;
+function down(x,y){ if(!T||T.dead) return; const el=document.elementFromPoint(x,y)?.closest('.bk'); if(!el) return; const li=+el.dataset.l, bi=+el.dataset.b;
+  if(!T.L[li][bi].in) return; if(!canPull(li)){ $('hint').textContent='這一層不能抽喔'; return; }
+  if(T.sel && T.prog>0.08 && (T.sel[0]!==li||T.sel[1]!==bi)){ $('hint').textContent='已經開始抽這根了，要抽完它！'; return; }
+  T.sel=[li,bi]; T.risk=risk(li,bi); drag={x0:x-T.prog*170*(T.dir||1), t:performance.now(), last:T.prog}; document.querySelectorAll('.bk.sel').forEach(e=>e.classList.remove('sel')); el.classList.add('sel'); $('hint').textContent='慢慢滑…'; }
+function move(x){ if(!drag||T.dead) return; const dx=x-drag.x0; if(T.dir==null && Math.abs(dx)>6) T.dir=dx>0?1:-1; if(T.dir==null) return;
+  const p=Math.max(T.prog, Math.min(1, dx*T.dir/170)), now=performance.now(), dt=Math.max(0.008,(now-drag.t)/1000), dp=p-T.prog;
+  if(dp>0){ const v=dp/dt; T.wob+=T.risk*v*v*dp*0.32 + T.risk*T.risk*dp*0.05; if(Math.random()<dp*8) snd(180+Math.random()*80,.04,'square',.04); }
+  T.prog=p; drag.t=now; const el=document.querySelector('.bk.sel'); if(el) el.style.transform=`translateX(${T.prog*T.dir*110}%)`;
+  if(T.wob>=1) return collapse(); if(T.prog>=1) done(); }
+function up(){ drag=null; }
+function done(){ const [li,bi]=T.sel; T.L[li][bi].in=false; const t=topIdx(); if(full(T.L[t])) T.L.push([{in:false},{in:false},{in:false}].map(b=>b)); const top=T.L[topIdx()], k=top.findIndex(b=>!b.in); top[k]={in:true, loose:0.55+Math.random()*0.9};
+  T.pulls++; T.sel=null; T.prog=0; T.dir=null; drag=null; snd(880,.12,'sine'); build();
+  // 疊上去也會晃一下
+  T.wob+=0.08*Math.random(); T.p=(T.p+1)%NP; T.hand=true;
+  const o=document.createElement('div'); o.className='ov'; o.innerHTML=`<div class="card"><div style="font-size:40px">✅</div><h2>成功！</h2><div>把手機交給 <b>玩家 ${T.p+1}</b></div><button id="ok" style="margin-top:12px">我是玩家 ${T.p+1}，開始</button></div>`; document.body.appendChild(o);
+  o.querySelector('#ok').onclick=()=>{ o.remove(); T.hand=false; turnUI(); }; }
+function collapse(){ T.dead=true; drag=null; snd(90,.8,'sawtooth',.15); if(navigator.vibrate) navigator.vibrate([100,50,200]);
+  const tw=$('tower'); [...tw.querySelectorAll('.bk')].forEach((b,i)=>{ b.classList.add('fall'); const dir=Math.random()<.5?-1:1; b.style.transform=`translate(${dir*(80+Math.random()*250)}px,${150+Math.random()*250}px) rotate(${dir*(60+Math.random()*200)}deg)`; });
+  tw.style.transition='transform 1s'; tw.style.transform=`translateX(-50%) rotate(${(Math.random()<.5?-1:1)*25}deg)`;
+  const b=best(); try{ if(T.pulls>b) localStorage.setItem('jengaBest',T.pulls); }catch(e){}
+  setTimeout(()=>{ const o=document.createElement('div'); o.className='ov'; o.innerHTML=`<div class="card"><div style="font-size:50px">💥🧱</div><h2>玩家 ${T.p+1} 讓塔倒了！</h2><div>這座塔撐過了 <b>${T.pulls}</b> 次抽積木${T.pulls>b?'・🎉 新紀錄！':''}</div><div style="display:flex;gap:10px;margin-top:12px"><button id="again">▶ 再一場</button><button class="secondary" id="home">⚙ 換人數</button></div></div>`; document.body.appendChild(o);
+    o.querySelector('#again').onclick=()=>{ o.remove(); tw.style.transition=''; start(); }; o.querySelector('#home').onclick=()=>{ o.remove(); tw.style.transition=''; $('play').classList.add('hidden'); $('setup').classList.remove('hidden'); }; },1400); }
+let lastT=0;
+function loop(t){ const dt=Math.min(0.05,(t-lastT)/1000||0); lastT=t; if(!T) return;
+  if(!T.dead){ T.wob=Math.max(0,T.wob-dt*0.45); const w=T.wob; $('wm').style.width=Math.min(100,w*100)+'%'; $('wm').style.background=w>0.7?'#ef4444':w>0.4?'#eab308':'#22c55e';
+    $('tower').style.transform=`translateX(-50%) rotate(${Math.sin(t/70)*w*w*4}deg)`; }
+  requestAnimationFrame(loop); }
+const st=$('stage');
+st.addEventListener('touchstart',e=>{ e.preventDefault(); if(T?.hand) return; const t=e.changedTouches[0]; down(t.clientX,t.clientY); },{passive:false});
+st.addEventListener('touchmove',e=>{ e.preventDefault(); move(e.changedTouches[0].clientX); },{passive:false});
+st.addEventListener('touchend',e=>{ e.preventDefault(); up(); },{passive:false});
+let md=false; st.addEventListener('mousedown',e=>{ if(T?.hand) return; md=true; down(e.clientX,e.clientY); }); addEventListener('mousemove',e=>{ if(md) move(e.clientX); }); addEventListener('mouseup',()=>{ md=false; up(); });
+$('go').onclick=start;
+window.__jg={ get T(){ return T; }, risk };
+</script></body></html>
