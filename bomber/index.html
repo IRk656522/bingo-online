@@ -8,7 +8,7 @@
 .bm { width:min(100%,460px); aspect-ratio:13/11; display:block; margin:0 auto; border-radius:8px; image-rendering:pixelated; touch-action:none; }
 .ctl { display:grid; grid-template-columns:repeat(3,58px) 1fr; grid-template-rows:repeat(2,52px); gap:6px; margin-top:10px; align-items:center; }
 .ctl button { margin:0; height:100%; padding:0; font-size:22px; touch-action:none; }
-.ctl .bomb { grid-column:4; grid-row:1 / span 2; height:100%; font-size:30px; background:#dc2626; }
+.ctl .bombBtn { grid-column:4; grid-row:1 / span 2; height:100%; font-size:30px; background:#dc2626; }
 .top { display:flex; justify-content:space-between; margin-bottom:6px; font-size:14px; } .timer { color:#f97316; font-weight:800; }
 </style></head><body><script>
 const W=13, H=11, TICK=100, FUSE=25, FLAME=5, COLS=['#22c55e','#3b82f6','#eab308','#ec4899'];
@@ -71,7 +71,7 @@ startApp({ id:'bomber', title:'炸彈人', icon:'💣', minPlayers:2, maxPlayers
   render({state:s, myId, send, area}){
     if(area._gid!==s.gid){ area._gid=s.gid;
       area.innerHTML=`<div class="top"><span id="me"></span><span class="timer" id="tm"></span></div><canvas class="bm" width="${W*32}" height="${H*32}"></canvas>
-        <div class="ctl"><span></span><button class="secondary" data-d="3">⬆</button><span></span><button class="bomb" id="bb">💣</button><button class="secondary" data-d="2">⬅</button><button class="secondary" data-d="1">⬇</button><button class="secondary" data-d="0">➡</button></div>`;
+        <div class="ctl"><span></span><button class="secondary" data-d="3">⬆</button><span></span><button class="bombBtn" id="bb">💣</button><button class="secondary" data-d="2">⬅</button><button class="secondary" data-d="1">⬇</button><button class="secondary" data-d="0">➡</button></div>`;
       area.querySelectorAll('[data-d]').forEach(b=>{ b.addEventListener('pointerdown',e=>{ e.preventDefault(); area._send({t:'mv', d:+b.dataset.d}); }); ['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>area._send({t:'mv', d:-1}))); });
       area.querySelector('#bb').addEventListener('pointerdown',e=>{ e.preventDefault(); area._send({t:'bomb'}); });
       if(!area._kb){ area._kb=true; const K={ArrowRight:0,ArrowDown:1,ArrowLeft:2,ArrowUp:3,d:0,s:1,a:2,w:3}; const held=[];
